@@ -1,0 +1,12 @@
+{
+  "name": "Wax Garage",
+  "short_name": "Wax Garage",
+  "description": "Collectionnez des voitures classiques, sportives, JDM, muscle cars et hypercars.",
+  "start_url": "./",
+  "display": "standalone",
+  "scope": "./",
+  "background_color": "#0b0b0e",
+  "theme_color": "#0b0b0e",
+  "orientation": "portrait",
+  "categories": ["games", "entertainment"]
+}
