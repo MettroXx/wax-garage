@@ -99,60 +99,58 @@ function loadState() {
     console.warn("Sauvegarde illisible, état par défaut restauré.", error);
     return structuredClone(defaultState);
   }
+}
 
-  async function signInWithDiscord() {
-    if (!supabaseClient) return;
-    const { error } = await supabaseClient.auth.signInWithOAuth({
-      provider: "discord",
-      options: { redirectTo: window.location.origin + window.location.pathname }
-    });
-    if (error) showSaveIndicator(error.message);
-  }
+async function signInWithDiscord() {
+  if (!supabaseClient) return;
+  const { error } = await supabaseClient.auth.signInWithOAuth({
+    provider: "discord",
+    options: { redirectTo: window.location.origin + window.location.pathname }
+  });
+  if (error) showSaveIndicator(error.message);
+}
 
-  async function signOutDiscord() {
-    if (!supabaseClient) return;
+async function signOutDiscord() {
+  if (!supabaseClient) return;
+  await saveCloudState();
+  await supabaseClient.auth.signOut();
+  cloudUser = null;
+  cloudSaveReady = false;
+  profileIdentity = null;
+  renderLogin();
+}
+
+async function loadCloudSave(user) {
+  cloudUser = user;
+  profileIdentity = {
+    username: user.user_metadata?.full_name || user.user_metadata?.name || user.email || "Pilote Discord",
+    avatarUrl: user.user_metadata?.avatar_url || ""
+  };
+
+  const { data, error } = await supabaseClient
+    .from("player_saves")
+    .select("*")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (error) console.error("Lecture de la sauvegarde cloud impossible.", error);
+
+  if (data) {
+    state.collection = data.collection || {};
+    state.boosterCredits = Math.min(MAX_BOOSTER_STOCK, Number(data.drops_count) || 0);
+    state.nextBoosterAt = Number(data.last_drop_timestamp) || 0;
+    state.pity = Number(data.pity_counter) || 0;
+    const missions = data.missions_state || {};
+    state.missionsClaimed = missions.claimed || [];
+    state.boostersOpened = Number(missions.boostersOpened) || 0;
+  } else {
     await saveCloudState();
-    await supabaseClient.auth.signOut();
-    cloudUser = null;
-    cloudSaveReady = false;
-    profileIdentity = null;
-    renderLogin();
   }
 
-  async function loadCloudSave(user) {
-    cloudUser = user;
-    profileIdentity = {
-      username: user.user_metadata?.full_name || user.user_metadata?.name || user.email || "Pilote Discord",
-      avatarUrl: user.user_metadata?.avatar_url || ""
-    };
-
-    const { data, error } = await supabaseClient
-      .from("player_saves")
-      .select("*")
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    if (error) {
-      console.error("Lecture de la sauvegarde cloud impossible.", error);
-    }
-
-    if (data) {
-      state.collection = data.collection || {};
-      state.boosterCredits = Math.min(MAX_BOOSTER_STOCK, Number(data.drops_count) || 0);
-      state.nextBoosterAt = Number(data.last_drop_timestamp) || 0;
-      state.pity = Number(data.pity_counter) || 0;
-      const missions = data.missions_state || {};
-      state.missionsClaimed = missions.claimed || [];
-      state.boostersOpened = Number(missions.boostersOpened) || 0;
-    } else {
-      await saveCloudState();
-    }
-
-    syncBoosterCredits();
-    cloudSaveReady = true;
-    saveState();
-    render();
-  }
+  syncBoosterCredits();
+  cloudSaveReady = true;
+  saveState();
+  render();
 }
 
 function saveState() {
