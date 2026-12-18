@@ -2,6 +2,24 @@
 const STORAGE_KEY = "wax-garage-save-v1";
 const BOOSTER_COOLDOWN = 5 * 1000;
 const MAX_BOOSTER_STOCK = 10;
+const SUPABASE_CONFIGURED =
+  window.SUPABASE_URL && window.SUPABASE_ANON_KEY &&
+  !window.SUPABASE_URL.includes("VOTRE_") &&
+  !window.SUPABASE_ANON_KEY.includes("VOTRE_");
+
+let supabaseClient = null;
+let cloudUser = null;
+let cloudSaveReady = false;
+let cloudSaveTimer = null;
+let profileIdentity = null;
+
+if (SUPABASE_CONFIGURED && window.supabase?.createClient) {
+  supabaseClient = window.supabase.createClient(
+    window.SUPABASE_URL,
+    window.SUPABASE_ANON_KEY,
+    { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }
+  );
+}
 
 const RARITY_COLORS = {
   "Commune": "#9ca3af",
@@ -81,11 +99,105 @@ function loadState() {
     console.warn("Sauvegarde illisible, état par défaut restauré.", error);
     return structuredClone(defaultState);
   }
+
+  async function signInWithDiscord() {
+    if (!supabaseClient) return;
+    const { error } = await supabaseClient.auth.signInWithOAuth({
+      provider: "discord",
+      options: { redirectTo: window.location.origin + window.location.pathname }
+    });
+    if (error) showSaveIndicator(error.message);
+  }
+
+  async function signOutDiscord() {
+    if (!supabaseClient) return;
+    await saveCloudState();
+    await supabaseClient.auth.signOut();
+    cloudUser = null;
+    cloudSaveReady = false;
+    profileIdentity = null;
+    renderLogin();
+  }
+
+  async function loadCloudSave(user) {
+    cloudUser = user;
+    profileIdentity = {
+      username: user.user_metadata?.full_name || user.user_metadata?.name || user.email || "Pilote Discord",
+      avatarUrl: user.user_metadata?.avatar_url || ""
+    };
+
+    const { data, error } = await supabaseClient
+      .from("player_saves")
+      .select("*")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (error) {
+      console.error("Lecture de la sauvegarde cloud impossible.", error);
+    }
+
+    if (data) {
+      state.collection = data.collection || {};
+      state.boosterCredits = Math.min(MAX_BOOSTER_STOCK, Number(data.drops_count) || 0);
+      state.nextBoosterAt = Number(data.last_drop_timestamp) || 0;
+      state.pity = Number(data.pity_counter) || 0;
+      const missions = data.missions_state || {};
+      state.missionsClaimed = missions.claimed || [];
+      state.boostersOpened = Number(missions.boostersOpened) || 0;
+    } else {
+      await saveCloudState();
+    }
+
+    syncBoosterCredits();
+    cloudSaveReady = true;
+    saveState();
+    render();
+  }
 }
 
 function saveState() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
   catch (error) { console.error("Impossible d'enregistrer la progression.", error); }
+
+  if (!cloudSaveReady || !cloudUser || !supabaseClient) return;
+  clearTimeout(cloudSaveTimer);
+  cloudSaveTimer = setTimeout(saveCloudState, 350);
+  showSaveIndicator("Sauvegarde...");
+}
+
+async function saveCloudState() {
+  if (!cloudUser || !supabaseClient) return;
+  const payload = {
+    user_id: cloudUser.id,
+    username: profileIdentity.username,
+    avatar_url: profileIdentity.avatarUrl,
+    collection: state.collection,
+    drops_count: Math.min(MAX_BOOSTER_STOCK, state.boosterCredits),
+    last_drop_timestamp: state.nextBoosterAt || 0,
+    missions_state: {
+      claimed: state.missionsClaimed,
+      boostersOpened: state.boostersOpened,
+      pityCounter: state.pity
+    },
+    pity_counter: state.pity,
+    updated_at: new Date().toISOString()
+  };
+  const { error } = await supabaseClient.from("player_saves").upsert(payload, { onConflict: "user_id" });
+  showSaveIndicator(error ? "Erreur de sauvegarde" : "Sauvegarde cloud");
+}
+
+function showSaveIndicator(message) {
+  let indicator = document.getElementById("cloud-save-indicator");
+  if (!indicator) {
+    indicator = document.createElement("div");
+    indicator.id = "cloud-save-indicator";
+    indicator.className = "cloud-save-indicator";
+    document.body.appendChild(indicator);
+  }
+  indicator.textContent = message;
+  indicator.classList.add("visible");
+  clearTimeout(indicator.hideTimer);
+  indicator.hideTimer = setTimeout(() => indicator.classList.remove("visible"), 1600);
 }
 
 function formatCountdown(ms) {
@@ -250,12 +362,16 @@ function headerMarkup() {
     : `+1 dans ${formatCountdown(state.nextBoosterAt - Date.now())}`;
   const missionCount = getMissionDefinitions().filter((mission) =>
     mission.current >= mission.target && !state.missionsClaimed.includes(mission.id)).length;
+  const identity = profileIdentity;
   return `<header class="app-header">
     <button class="wordmark" type="button" data-go-drops aria-label="Retour aux drops"><span>W</span><strong>WAX<br>GARAGE</strong></button>
     <div class="header-actions">
       <div class="booster-timer ${state.boosterCredits > 0 ? "ready" : ""}">
         <span>DROP · x${state.boosterCredits} / 10</span><strong>${timer}</strong>
       </div>
+      ${identity ? `<div class="discord-user" title="${identity.username}">
+        ${identity.avatarUrl ? `<img src="${identity.avatarUrl}" alt="${identity.username}">` : `<span>DIS</span>`}
+      </div>` : ""}
       <button class="mission-button" type="button" data-go-missions aria-label="Missions">✓${missionCount ? `<b>${missionCount}</b>` : ""}</button>
     </div>
   </header>`;
@@ -383,16 +499,19 @@ function renderMissions() {
 
 function renderProfile() {
   const totalCards = Object.values(state.collection).reduce((sum, count) => sum + count, 0);
+  const identity = profileIdentity;
   return `${headerMarkup()}
     <section class="page-section profile-page">
       <div class="profile-card">
-        <div class="profile-avatar">W</div><span>COLLECTEUR</span><h1>PILOTE 01</h1>
+        <div class="profile-avatar">${identity?.avatarUrl ? `<img src="${identity.avatarUrl}" alt="${identity.username}">` : "W"}</div>
+        <span>COLLECTEUR DISCORD</span><h1>${identity?.username || "PILOTE 01"}</h1>
         <p>${getUniqueCount()} modèles uniques · ${totalCards} cartes</p>
       </div>
       <div class="profile-stats">
         ${["Commune","Rare","Épique","Légendaire","Mythique"].map((rarity) => `<div><strong>${getCollectedCountByRarity(rarity)}</strong><span>${rarity}</span></div>`).join("")}
       </div>
       <button class="reset-button" type="button" id="reset-progress">RÉINITIALISER LA PROGRESSION</button>
+      <button class="reset-button discord-logout" type="button" id="discord-logout">SE DÉCONNECTER</button>
     </section>`;
 }
 
@@ -410,6 +529,7 @@ function renderReveal(pack) {
 
 function render() {
   const app = document.getElementById("app");
+  document.querySelector(".bottom-nav")?.classList.remove("auth-hidden");
   if (activeTab === "drops") app.innerHTML = renderDrops();
   if (activeTab === "collection") app.innerHTML = renderCollection();
   if (activeTab === "missions") app.innerHTML = renderMissions();
@@ -450,6 +570,24 @@ function openDetail(carId) {
 }
 
 function closeModal() { document.getElementById("modal-root").innerHTML = ""; }
+
+function renderLogin() {
+  document.querySelector(".bottom-nav")?.classList.add("auth-hidden");
+  const configured = SUPABASE_CONFIGURED && supabaseClient;
+  document.getElementById("app").innerHTML = `
+    <section class="login-screen">
+      <div class="login-glow"></div>
+      <div class="login-logo"><span>W</span></div>
+      <span class="login-eyebrow">COLLECTION AUTOMOBILE</span>
+      <h1>WAX GARAGE</h1>
+      <p>Connecte ton compte pour synchroniser ton garage, tes drops et tes missions sur tous tes appareils.</p>
+      ${configured
+        ? `<button class="discord-login-button" type="button" id="discord-login">Se connecter avec Discord</button>`
+        : `<button class="discord-login-button" type="button" disabled>Configuration Supabase requise</button>
+           <small class="login-config">Ajoute SUPABASE_URL et SUPABASE_ANON_KEY dans supabase-config.js.</small>`}
+    </section>`;
+  document.getElementById("discord-login")?.addEventListener("click", signInWithDiscord);
+}
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeModal();
@@ -614,6 +752,9 @@ function bindEvents() {
     if (!window.confirm("Réinitialiser toute ta collection et tes missions ?")) return;
     state = structuredClone(defaultState); openAmount = 1; saveState(); closeModal(); render();
   };
+
+  const logout = document.getElementById("discord-logout");
+  if (logout) logout.onclick = signOutDiscord;
 }
 
 setInterval(() => {
@@ -646,4 +787,30 @@ window.addEventListener("cars-images-ready", () => {
   if (activeTab === "drops" || activeTab === "collection" || revealMode) render();
 });
 
-render();
+async function bootstrapAuthentication() {
+  if (!supabaseClient) {
+    renderLogin();
+    return;
+  }
+
+  const { data } = await supabaseClient.auth.getSession();
+  if (data?.session?.user) {
+    await loadCloudSave(data.session.user);
+  } else {
+    renderLogin();
+  }
+
+  supabaseClient.auth.onAuthStateChange(async (event, session) => {
+    if ((event === "SIGNED_IN" || event === "TOKEN_REFRESHED") && session?.user) {
+      await loadCloudSave(session.user);
+    }
+    if (event === "SIGNED_OUT") {
+      cloudUser = null;
+      cloudSaveReady = false;
+      profileIdentity = null;
+      renderLogin();
+    }
+  });
+}
+
+bootstrapAuthentication();
