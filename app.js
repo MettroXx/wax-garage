@@ -786,6 +786,18 @@ window.addEventListener("cars-images-ready", () => {
 });
 
 async function bootstrapAuthentication() {
+  if (!supabaseClient && SUPABASE_CONFIGURED) {
+    try {
+      const module = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+      supabaseClient = module.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+      });
+      window.supabase = module;
+    } catch (error) {
+      console.error("Chargement Supabase impossible.", error);
+    }
+  }
+
   if (!supabaseClient) {
     renderLogin();
     return;
