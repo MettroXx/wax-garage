@@ -184,8 +184,6 @@ const COMMONS_IMAGE_OVERRIDES = {
   "2cv": "https://upload.wikimedia.org/wikipedia/commons/6/6d/1984_Citro%C3%ABn_2CV6_Transat_%26_1986_Citro%C3%ABn_2CV6_%2813473138974%29.jpg",
   "megane3": "https://upload.wikimedia.org/wikipedia/commons/7/70/Renault_M%C3%A9gane_III_Phase_I_F%C3%BCnft%C3%BCrer_Dynamique_Perlmuttschwarz.JPG"
 };
-window.COMMONS_IMAGE_OVERRIDES = COMMONS_IMAGE_OVERRIDES;
-
 async function searchCommonsCarImage(car) {
   const aliasQueries = COMMONS_IMAGE_ALIASES[car.id] || [`${car.brand} ${car.name}`];
   for (const query of aliasQueries) {
