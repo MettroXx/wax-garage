@@ -10,6 +10,9 @@ create table if not exists public.player_saves (
   updated_at timestamptz not null default timezone('utc', now())
 );
 
+alter table public.player_saves
+  add column if not exists credits integer not null default 0;
+
 alter table public.player_saves enable row level security;
 
 drop policy if exists "Players can read their own save" on public.player_saves;
@@ -36,3 +39,52 @@ create policy "Players can delete their own save"
   on public.player_saves
   for delete
   using (auth.uid() = user_id);
+
+create table if not exists public.activity_feed (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  username text not null,
+  avatar_url text,
+  car_id text,
+  car_name text,
+  rarity text,
+  holo boolean not null default false,
+  created_at timestamptz not null default timezone('utc', now())
+);
+alter table public.activity_feed enable row level security;
+create policy "Activity readable by authenticated users"
+  on public.activity_feed for select to authenticated using (true);
+create policy "Players insert own activity"
+  on public.activity_feed for insert to authenticated with check (auth.uid() = user_id);
+
+create table if not exists public.trades (
+  id bigint generated always as identity primary key,
+  from_user_id uuid not null references auth.users(id) on delete cascade,
+  to_user_id uuid not null references auth.users(id) on delete cascade,
+  offered_card_id text not null,
+  requested_card_id text not null,
+  status text not null default 'pending' check (status in ('pending','accepted','declined')),
+  created_at timestamptz not null default timezone('utc', now())
+);
+alter table public.trades enable row level security;
+create policy "Trade participants read"
+  on public.trades for select to authenticated
+  using (auth.uid() = from_user_id or auth.uid() = to_user_id);
+create policy "Players create trade"
+  on public.trades for insert to authenticated
+  with check (auth.uid() = from_user_id);
+create policy "Recipients update trade"
+  on public.trades for update to authenticated
+  using (auth.uid() = to_user_id)
+  with check (auth.uid() = to_user_id);
+
+create or replace view public.leaderboard as
+select
+  ps.user_id,
+  ps.username,
+  ps.avatar_url,
+  ps.collection,
+  ps.credits
+from public.player_saves ps;
+
+grant select on public.leaderboard to authenticated;

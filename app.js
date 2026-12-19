@@ -41,6 +41,15 @@ const BOOSTERS = [
 const defaultState = {
   collection: {},
   holoCollection: {},
+  credits: 0,
+  daily: { streak: 0, lastClaim: "", history: {} },
+  extraMissions: {},
+  albumsClaimed: [],
+  duelWinsToday: 0,
+  duelDate: "",
+  soldCount: 0,
+  fusedCount: 0,
+  boosterInventory: {},
   boosterCredits: 1,
   nextBoosterAt: 0,
   boostersOpened: 0,
@@ -95,6 +104,15 @@ function loadState() {
     if (!saved) return structuredClone(defaultState);
     const loaded = { ...structuredClone(defaultState), ...saved, collection: saved.collection || {}, holoCollection: saved.holoCollection || {}, missionsClaimed: saved.missionsClaimed || [] };
     loaded.boosterCredits = Math.min(MAX_BOOSTER_STOCK, Math.max(0, Number(loaded.boosterCredits) || 0));
+    loaded.credits = Math.max(0, Number(loaded.credits) || 0);
+    loaded.daily = loaded.daily || { streak: 0, lastClaim: "", history: {} };
+    loaded.extraMissions = loaded.extraMissions || {};
+    loaded.albumsClaimed = loaded.albumsClaimed || [];
+    loaded.duelWinsToday = loaded.duelWinsToday || 0;
+    loaded.duelDate = loaded.duelDate || "";
+    loaded.soldCount = loaded.soldCount || 0;
+    loaded.fusedCount = loaded.fusedCount || 0;
+    loaded.boosterInventory = loaded.boosterInventory || {};
     return loaded;
   } catch (error) {
     console.warn("Sauvegarde illisible, état par défaut restauré.", error);
@@ -149,6 +167,15 @@ async function loadCloudSave(user) {
     const missions = data.missions_state || {};
     state.missionsClaimed = missions.claimed || [];
     state.boostersOpened = Number(missions.boostersOpened) || 0;
+    state.credits = Math.max(0, Number(missions.credits) || Number(data.credits) || 0);
+    state.daily = missions.daily || state.daily;
+    state.extraMissions = missions.extraMissions || state.extraMissions;
+    state.albumsClaimed = missions.albumsClaimed || state.albumsClaimed;
+    state.duelWinsToday = missions.duelWinsToday || 0;
+    state.duelDate = missions.duelDate || "";
+    state.soldCount = missions.soldCount || 0;
+    state.fusedCount = missions.fusedCount || 0;
+    state.boosterInventory = missions.boosterInventory || state.boosterInventory;
   } else {
     await saveCloudState();
   }
@@ -156,6 +183,8 @@ async function loadCloudSave(user) {
   syncBoosterCredits();
   cloudSaveReady = true;
   saveState();
+  loadActivityTicker();
+  if (state.daily.lastClaim !== todayKey()) setTimeout(claimDaily, 500);
   render();
 }
 
@@ -169,6 +198,20 @@ function saveState() {
   showSaveIndicator("Sauvegarde...");
 }
 
+async function recordRareActivity(car, holo) {
+  if (!supabaseClient || !cloudUser) return;
+  if (!holo && !["Légendaire","Mythique"].includes(car.rarity)) return;
+  await supabaseClient.from("activity_feed").insert({
+    user_id: cloudUser.id,
+    username: profileIdentity?.username || "Pilote",
+    avatar_url: profileIdentity?.avatarUrl || null,
+    car_id: car.id,
+    car_name: `${car.brand} ${car.model}`,
+    rarity: car.rarity,
+    holo
+  });
+}
+
 async function saveCloudState() {
   if (!cloudUser || !supabaseClient) return;
   const payload = {
@@ -177,11 +220,21 @@ async function saveCloudState() {
     avatar_url: profileIdentity.avatarUrl,
     collection: { ...state.collection, __holo: state.holoCollection },
     drops_count: Math.min(MAX_BOOSTER_STOCK, state.boosterCredits),
+    credits: state.credits,
     last_drop_timestamp: state.nextBoosterAt || 0,
     missions_state: {
       claimed: state.missionsClaimed,
       boostersOpened: state.boostersOpened,
-      pityCounter: state.pity
+      pityCounter: state.pity,
+      credits: state.credits,
+      daily: state.daily,
+      extraMissions: state.extraMissions,
+      albumsClaimed: state.albumsClaimed,
+      duelWinsToday: state.duelWinsToday,
+      duelDate: state.duelDate,
+      soldCount: state.soldCount,
+      fusedCount: state.fusedCount,
+      boosterInventory: state.boosterInventory
     },
     pity_counter: state.pity,
     updated_at: new Date().toISOString()
@@ -238,11 +291,30 @@ function getMissionDefinitions() {
   ];
 }
 
+function getExtraMissionDefinitions() {
+  return [
+    {id:"sell3",title:"VENTE EXPRESS",description:"Vendre 3 doublons",current:Math.min(state.soldCount,3),target:3,reward:75},
+    {id:"fuse1",title:"ALCHIMISTE",description:"Faire 1 fusion",current:Math.min(state.fusedCount,1),target:1,reward:120},
+    {id:"jp1",title:"AMOUR JDM",description:"Posséder 1 voiture japonaise",current:Math.min(CARS.filter(c=>c.country==="Japon"&&state.collection[c.id]>0).length,1),target:1,reward:80},
+    {id:"holo1",title:"CHROME PUR",description:"Obtenir 1 carte Holo",current:Math.min(Object.values(state.holoCollection).reduce((a,b)=>a+b,0),1),target:1,reward:150},
+    {id:"duel1",title:"PREMIER DUEL",description:"Gagner 1 Duel de Specs",current:Math.min(state.duelWinsToday,1),target:1,reward:100},
+    {id:"rare10",title:"GARAGE BLEU",description:"Posséder 10 cartes Rare+",current:Math.min(Object.entries(state.collection).filter(([id])=>{const c=CARS.find(x=>x.id===id);return c&&["Rare","Épique","Légendaire","Mythique"].includes(c.rarity)}).length,10),target:10,reward:200},
+    {id:"eu10",title:"EUROPEAN TOUR",description:"Posséder 10 voitures européennes",current:Math.min(CARS.filter(c=>["France","Allemagne","Italie & autres"].includes(c.country)&&state.collection[c.id]>0).length,10),target:10,reward:180},
+    {id:"top2",title:"AU SOMMET",description:"Posséder 2 Mythiques",current:Math.min(CARS.filter(c=>c.rarity==="Mythique"&&state.collection[c.id]>0).length,2),target:2,reward:300},
+    {id:"boost5",title:"COLLECTIONNEUR",description:"Ouvrir 5 boosters",current:Math.min(state.boostersOpened,5),target:5,reward:100},
+    {id:"streak3",title:"ASSIDU",description:"Atteindre une streak de 3 jours",current:Math.min(state.daily.streak,3),target:3,reward:300}
+  ];
+}
+
 function claimMission(id) {
-  const mission = getMissionDefinitions().find((item) => item.id === id);
+  const mission = [...getMissionDefinitions(), ...getExtraMissionDefinitions()].find((item) => item.id === id);
   if (!mission || mission.current < mission.target || state.missionsClaimed.includes(id)) return;
   state.missionsClaimed.push(id);
-  state.boosterCredits = Math.min(MAX_BOOSTER_STOCK, state.boosterCredits + mission.reward);
+  if (getExtraMissionDefinitions().some((item) => item.id === id)) {
+    state.credits += mission.reward;
+  } else {
+    state.boosterCredits = Math.min(MAX_BOOSTER_STOCK, state.boosterCredits + mission.reward);
+  }
   if (state.boosterCredits >= MAX_BOOSTER_STOCK) state.nextBoosterAt = 0;
   saveState();
   render();
@@ -317,6 +389,7 @@ function openBoosters() {
   pack.forEach((car) => {
     state.collection[car.id] = (state.collection[car.id] || 0) + 1;
     if (car.holo) state.holoCollection[car.id] = (state.holoCollection[car.id] || 0) + 1;
+    recordRareActivity(car, car.holo);
   });
   state.boostersOpened += openAmount;
   saveState();
@@ -382,6 +455,7 @@ function headerMarkup() {
       <div class="booster-timer ${state.boosterCredits > 0 ? "ready" : ""}">
         <span>DROP · x${state.boosterCredits} / 10</span><strong>${timer}</strong>
       </div>
+      <div class="credits-badge" title="Crédits"><span>CR</span><strong>${state.credits}</strong></div>
       ${identity ? `<div class="discord-user" title="${identity.username}">
         ${identity.avatarUrl ? `<img src="${identity.avatarUrl}" alt="${identity.username}">` : `<span>DIS</span>`}
       </div>` : ""}
@@ -431,6 +505,18 @@ function renderDrops() {
             <button type="button" class="${openAmount === 1 ? "active" : ""}" data-open-amount="1">×1</button>
             <button type="button" class="${openAmount === 5 ? "active" : ""}" data-open-amount="5" ${state.boosterCredits >= 5 ? "" : "disabled"}>×5</button>
           </div>
+          <div class="economy-grid">
+            <section class="economy-panel">
+              <h3>FUSION</h3>
+              ${["Commune","Rare","Épique","Légendaire"].map((rarity)=>`<button type="button" data-fuse="${rarity}">${rarity} ×5</button>`).join("")}
+            </section>
+            <section class="economy-panel">
+              <h3>BOUTIQUE</h3>
+              ${BOOSTER_SHOP.map((item)=>`<button type="button" data-buy-booster="${item.id}">${item.title}<small>${item.price} CR · possédé ×${state.boosterInventory[item.id] || 0}</small></button>`).join("")}
+            </section>
+          </div>
+          <button type="button" class="daily-button" id="claim-daily">DAILY STREAK · Jour ${(state.daily?.streak || 0) + 1}</button>
+          <button type="button" class="duel-button" id="start-duel">DUEL DE SPECS</button>
           <button class="open-button" type="button" id="open-booster" ${available && (openAmount === 1 || state.boosterCredits >= 5) ? "" : "disabled"}>
             <span>OUVRIR</span><small>${openAmount === 1 ? "3 cartes" : "15 cartes"}</small>
           </button>
@@ -471,6 +557,35 @@ function boosterInfoMarkup(selected, unlocked, percent) {
   </div>`;
 }
 
+const ALBUMS = [
+  { id:"jdm", title:"LÉGENDES JDM", ids:["gtrr34","supra","rx7","nsx","silvia","impreza"] },
+  { id:"france", title:"TRIPLÉ FRANÇAIS", ids:["twngo","206","c3","clio2","5turbo","alpinea110"] },
+  { id:"italy", title:"SUPERCARS ITALIENNES", ids:["fer488","lamhuracan","porsche918","pagzonda","alfa33stradale","mclarenf1"] }
+];
+
+function renderAlbums() {
+  return ALBUMS.map((album) => {
+    const owned = album.ids.filter((id) => (state.collection[id] || 0) > 0).length;
+    const complete = owned === album.ids.length;
+    const claimed = state.albumsClaimed.includes(album.id);
+    return `<article class="album-card ${complete ? "complete" : ""}">
+      <div><h3>${album.title}</h3><span>${owned} / ${album.ids.length}</span></div>
+      <button type="button" data-album="${album.id}" ${complete && !claimed ? "" : "disabled"}>${claimed ? "RÉCLAMÉ" : complete ? "RÉCLAMER 500 CR" : "INCOMPLET"}</button>
+    </article>`;
+  }).join("");
+}
+
+function claimAlbum(id) {
+  const album = ALBUMS.find((item) => item.id === id);
+  if (!album || state.albumsClaimed.includes(id)) return;
+  if (album.ids.some((carId) => !(state.collection[carId] > 0))) return;
+  state.albumsClaimed.push(id);
+  state.credits += 500;
+  saveState();
+  showSaveIndicator("Album complété +500 Cr");
+  render();
+}
+
 function renderCollection() {
   const filter = state.activeFilter === "TOUT" ? "Toutes" : state.activeFilter;
   const filters = ["Toutes","Commune","Rare","Épique","Légendaire","Mythique","EU","JDM","US"];
@@ -483,17 +598,22 @@ function renderCollection() {
       <div class="collection-filters">
         ${filters.map((item) => `<button type="button" class="${filter === item ? "active" : ""}" data-collection-filter="${item}">${item}</button>`).join("")}
       </div>
+      <div class="album-section">
+        <h2>ALBUMS</h2>
+        ${renderAlbums()}
+      </div>
+      <button type="button" class="sell-all-button" id="sell-all">VENDRE MES DOUBLONS</button>
       <div class="collection-grid">${cars.map((car) => cardMarkup(car, true, !state.collection[car.id])).join("")}</div>
     </section>`;
 }
 
 function missionMarkup() {
-  return getMissionDefinitions().map((mission) => {
+  return [...getMissionDefinitions(), ...getExtraMissionDefinitions()].map((mission) => {
     const complete = mission.current >= mission.target;
     const claimed = state.missionsClaimed.includes(mission.id);
     const percent = Math.min(100, (mission.current / mission.target) * 100);
     return `<article class="mission-card ${claimed ? "claimed" : ""}">
-      <div class="mission-card-header"><div><h3>${mission.title}</h3><p>${mission.description}</p></div><strong>+${mission.reward} DROP</strong></div>
+      <div class="mission-card-header"><div><h3>${mission.title}</h3><p>${mission.description}</p></div><strong>${getExtraMissionDefinitions().some((item)=>item.id===mission.id) ? `+${mission.reward} CR` : `+${mission.reward} DROP`}</strong></div>
       <div class="mission-progress"><span style="width:${percent}%"></span></div>
       <button type="button" data-claim="${mission.id}" ${complete && !claimed ? "" : "disabled"}>
         ${claimed ? "RÉCLAMÉ" : complete ? "RÉCLAMER" : `${mission.current} / ${mission.target}`}
@@ -523,6 +643,10 @@ function renderProfile() {
       <div class="profile-stats">
         ${["Commune","Rare","Épique","Légendaire","Mythique"].map((rarity) => `<div><strong>${getCollectedCountByRarity(rarity)}</strong><span>${rarity}</span></div>`).join("")}
       </div>
+      <button class="reset-button" type="button" id="open-leaderboard">CLASSEMENT & GARAGES AMIS</button>
+      <div id="leaderboard-list" class="leaderboard-list"></div>
+      <div class="section-head"><h2>Échanges</h2></div>
+      <div id="trades-list" class="trades-list"></div>
       <button class="reset-button" type="button" id="reset-progress">RÉINITIALISER LA PROGRESSION</button>
       <button class="reset-button discord-logout" type="button" id="discord-logout">SE DÉCONNECTER</button>
     </section>`;
@@ -606,6 +730,192 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeModal();
 });
 
+const BOOSTER_SHOP = [
+  { id:"jdm", title:"BOOSTER JDM", country:"Japon", price:300 },
+  { id:"germany", title:"BOOSTER ALLEMAND", country:"Allemagne", price:300 },
+  { id:"france", title:"BOOSTER FRANÇAIS", country:"France", price:300 },
+  { id:"usa", title:"BOOSTER US", country:"USA", price:300 },
+  { id:"premium", title:"BOOSTER PREMIUM", country:"Toutes", price:750, premium:true }
+];
+
+function buySpecialBooster(shopId) {
+  const item = BOOSTER_SHOP.find((entry) => entry.id === shopId);
+  if (!item || state.credits < item.price) {
+    showSaveIndicator("Crédits insuffisants");
+    return;
+  }
+  state.credits -= item.price;
+  state.boosterInventory[shopId] = (state.boosterInventory[shopId] || 0) + 1;
+  saveState();
+  showSaveIndicator(`${item.title} acheté`);
+  render();
+}
+
+function useSpecialBooster(shopId) {
+  if (!(state.boosterInventory[shopId] > 0)) return;
+  state.boosterInventory[shopId]--;
+  const item = BOOSTER_SHOP.find((entry) => entry.id === shopId);
+  let pool = CARS;
+  if (item?.country && item.country !== "Toutes") pool = CARS.filter((car) => car.country === item.country);
+  const pack = [0,1,2].map(() => {
+    let candidates = pool;
+    if (item?.premium) candidates = pool.filter((car) => ["Rare","Épique","Légendaire","Mythique"].includes(car.rarity));
+    const car = candidates[Math.floor(Math.random()*candidates.length)];
+    const holo = Math.random() < 0.02;
+    return { ...car, holo };
+  });
+  pack.forEach((car) => {
+    state.collection[car.id] = (state.collection[car.id] || 0) + 1;
+    if (car.holo) state.holoCollection[car.id] = (state.holoCollection[car.id] || 0) + 1;
+    recordRareActivity(car, car.holo);
+  });
+  state.boostersOpened++;
+  saveState();
+  renderReveal(pack);
+}
+
+function sellDuplicate(cardId) {
+  const car = CARS.find((item) => item.id === cardId);
+  if (!car) return;
+  const normalCount = state.collection[cardId] || 0;
+  const holoCount = state.holoCollection[cardId] || 0;
+  if (normalCount + holoCount <= 1) {
+    showSaveIndicator("Dernière exemplaire conservée");
+    return;
+  }
+  let payout = ({ Commune:10, Rare:30, Épique:80, Légendaire:250, Mythique:600 })[car.rarity] || 10;
+  if (holoCount > 0) payout *= 2;
+  if (holoCount > 0) state.holoCollection[cardId]--;
+  else state.collection[cardId]--;
+  state.credits += payout;
+  state.soldCount++;
+  saveState();
+  showSaveIndicator(`Vendu : +${payout} Cr`);
+  closeModal();
+  render();
+}
+
+function sellAllDuplicates() {
+  const prices = { Commune:10, Rare:30, Épique:80, Légendaire:250, Mythique:600 };
+  let gained = 0;
+  CARS.forEach((car) => {
+    const holoCount = state.holoCollection[car.id] || 0;
+    let normalCount = state.collection[car.id] || 0;
+    while (normalCount > 1) {
+      normalCount--;
+      gained += prices[car.rarity];
+      state.soldCount++;
+    }
+    state.collection[car.id] = normalCount;
+    while (holoCount > 1) {
+      state.holoCollection[car.id] = state.holoCollection[car.id] - 1;
+      gained += prices[car.rarity] * 2;
+      state.soldCount++;
+    }
+  });
+  state.credits += gained;
+  saveState();
+  showSaveIndicator(gained ? `+${gained} Cr` : "Aucun doublon");
+  render();
+}
+
+function todayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function claimDaily() {
+  const today = todayKey();
+  if (state.daily.lastClaim === today) return;
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  state.daily.streak = state.daily.lastClaim === yesterday ? Math.min(7, state.daily.streak + 1) : 1;
+  state.daily.lastClaim = today;
+  const day = state.daily.streak;
+  if ([1,4,6].includes(day)) state.boosterCredits = Math.min(10, state.boosterCredits + ({1:2,4:3,6:5}[day]));
+  if ([2,5].includes(day)) state.credits += ({2:100,5:250}[day]);
+  if (day === 3) state.boosterInventory.premium = (state.boosterInventory.premium || 0) + 1;
+  if (day === 7) state.boosterInventory.epic = (state.boosterInventory.epic || 0) + 1;
+  saveState();
+  showSaveIndicator(`Jour ${day} : récompense reçue`);
+  render();
+  setTimeout(() => openDailyModal(day), 250);
+}
+
+function startDuel() {
+  const owned = CARS.filter((car) => (state.collection[car.id] || 0) > 0);
+  if (!owned.length) {
+    showSaveIndicator("Aucune voiture disponible");
+    return;
+  }
+  const today = todayKey();
+  if (state.duelDate !== today) {
+    state.duelDate = today;
+    state.duelWinsToday = 0;
+  }
+  if (state.duelWinsToday >= 3) {
+    showSaveIndicator("Limite du jour atteinte");
+    return;
+  }
+  const player = owned[Math.floor(Math.random() * owned.length)];
+  const opponent = CARS[Math.floor(Math.random() * CARS.length)];
+  const stats = [
+    { label:"Puissance", field:"power", unit:" ch", win:(a,b)=>a.power>b.power },
+    { label:"0-100", field:"acceleration", unit:" s", win:(a,b)=>a.acceleration<b.acceleration },
+    { label:"Vitesse max", field:"topSpeed", unit:" km/h", win:(a,b)=>a.topSpeed>b.topSpeed }
+  ];
+  const stat = stats[Math.floor(Math.random()*stats.length)];
+  const won = stat.win(player, opponent);
+  if (won) {
+    state.credits += 50;
+    state.duelWinsToday++;
+  }
+  saveState();
+  document.getElementById("modal-root").innerHTML = `<article class="duel-modal">
+    <button class="modal-close" type="button" id="close-duel">×</button>
+    <span>DUEL DE SPECS</span><h2>${stat.label}</h2>
+    <p>${player.brand} ${player.model} · ${player[stat.field]}${stat.unit}</p>
+    <strong>VS</strong>
+    <p>${opponent.brand} ${opponent.model} · ${opponent[stat.field]}${stat.unit}</p>
+    <h3>${won ? "VICTOIRE +50 CR" : "DÉFAITE"}</h3>
+  </article>`;
+  document.getElementById("close-duel").onclick = closeModal;
+  render();
+}
+
+function openDailyModal(day) {
+  document.getElementById("modal-root").innerHTML = `<article class="daily-modal">
+    <button class="modal-close" type="button" id="close-daily">×</button>
+    <span>DAILY STREAK</span><h2>Jour ${day} sur 7</h2>
+    <p>${day === 1 ? "+2 drops" : day === 2 ? "+100 crédits" : day === 3 ? "+1 Booster Rare+" : day === 4 ? "+3 drops" : day === 5 ? "+250 crédits" : day === 6 ? "+5 drops" : "+1 Booster Épique+"}</p>
+  </article>`;
+  document.getElementById("close-daily").onclick = closeModal;
+}
+
+function fuseDuplication(rarity) {
+  const ranks = ["Commune","Rare","Épique","Légendaire","Mythique"];
+  const index = ranks.indexOf(rarity);
+  if (index < 0 || index >= ranks.length - 1) return;
+  const candidates = CARS.filter((car) => car.rarity === rarity);
+  const duplicateTotal = candidates.reduce((sum, car) => sum + Math.max(0, (state.collection[car.id] || 0) - 1), 0);
+  if (duplicateTotal < 5) {
+    showSaveIndicator("Il faut 5 doublons");
+    return;
+  }
+  let remaining = 5;
+  for (const car of candidates) {
+    const extras = Math.max(0, (state.collection[car.id] || 0) - 1);
+    const used = Math.min(extras, remaining);
+    if (used > 0) state.collection[car.id] -= used;
+    remaining -= used;
+  }
+  const nextPool = CARS.filter((car) => car.rarity === ranks[index + 1]);
+  const reward = nextPool[Math.floor(Math.random() * nextPool.length)];
+  state.collection[reward.id] = (state.collection[reward.id] || 0) + 1;
+  state.fusedCount++;
+  saveState();
+  showSaveIndicator(`Fusion: ${reward.brand} ${reward.model}`);
+  render();
+}
+
 function openCardZoom(carId) {
   const car = CARS.find((item) => item.id === carId);
   if (!car) return;
@@ -648,6 +958,7 @@ function openCardZoom(carId) {
     <div class="zoom-actions">
       <span>${index + 1} / ${CARS.length}</span>
       <button type="button" id="zoom-flip">RETOURNER</button>
+      <button type="button" class="zoom-sell" id="zoom-sell" title="Vendre un doublon">VENDRE</button>
       <button type="button" class="zoom-detail" id="zoom-detail" aria-label="Informations détaillées">!</button>
     </div>
   </article>`;
@@ -664,6 +975,7 @@ function openCardZoom(carId) {
     event.currentTarget.classList.toggle("flipped");
   });
   document.getElementById("zoom-detail").onclick = () => openDetail(car.id);
+  document.getElementById("zoom-sell").onclick = () => sellDuplicate(car.id);
 
   if (window.matchMedia("(hover: hover)").matches) {
     const zoomCard = document.querySelector("[data-zoom-card]");
@@ -764,6 +1076,16 @@ function bindEvents() {
     document.getElementById("close-info").onclick = closeModal;
   };
 
+  document.getElementById("sell-all")?.addEventListener("click", sellAllDuplicates);
+  document.getElementById("open-leaderboard")?.addEventListener("click", loadLeaderboard);
+  if (document.getElementById("trades-list")) renderProfileTrades();
+  document.querySelectorAll("[data-album]").forEach((button) => button.onclick = () => claimAlbum(button.dataset.album));
+
+  document.querySelectorAll("[data-buy-booster]").forEach((button) => button.onclick = () => buySpecialBooster(button.dataset.buyBooster));
+  document.querySelectorAll("[data-fuse]").forEach((button) => button.onclick = () => fuseDuplication(button.dataset.fuse));
+  document.getElementById("claim-daily")?.addEventListener("click", claimDaily);
+  document.getElementById("start-duel")?.addEventListener("click", startDuel);
+
   const reset = document.getElementById("reset-progress");
   if (reset) reset.onclick = () => {
     if (!window.confirm("Réinitialiser toute ta collection et tes missions ?")) return;
@@ -803,6 +1125,110 @@ setInterval(() => {
 window.addEventListener("cars-images-ready", () => {
   if (activeTab === "drops" || activeTab === "collection" || revealMode) render();
 });
+
+async function loadActivityTicker() {
+  if (!supabaseClient) return;
+  const { data } = await supabaseClient.from("activity_feed").select("*").order("created_at",{ascending:false}).limit(5);
+  if (!data?.length) return;
+  let ticker = document.getElementById("activity-ticker");
+  if (!ticker) {
+    ticker = document.createElement("div");
+    ticker.id = "activity-ticker";
+    ticker.className = "activity-ticker";
+    document.body.appendChild(ticker);
+  }
+  ticker.innerHTML = data.map((item)=>`<span>${item.holo ? "✨ HOLO" : item.rarity==="Mythique" ? "🔥 MYTHIQUE" : "🏆 LÉGENDAIRE"} · ${item.username} — ${item.car_name}</span>`).join("");
+  ticker.classList.add("visible");
+}
+
+async function loadLeaderboard() {
+  if (!supabaseClient) return;
+  const { data, error } = await supabaseClient.from("leaderboard").select("*");
+  if (error) {
+    showSaveIndicator("Classement indisponible");
+    return;
+  }
+  const rows = (data || []).map((row) => {
+    const collection = row.collection || {};
+    const clean = Object.entries(collection).filter(([id]) => id !== "__holo");
+    const unique = clean.length;
+    const total = clean.reduce((sum, [, count]) => sum + Number(count || 0), 0);
+    let bonus = 0;
+    clean.forEach(([id, count]) => {
+      const car = CARS.find((item) => item.id === id);
+      if (car) bonus += Number(count || 0) * ({Commune:1,Rare:3,Épique:8,Légendaire:20,Mythique:50}[car.rarity] || 0);
+    });
+    return { ...row, unique, total, score: unique * 10 + total + bonus };
+  }).sort((a,b)=>b.score-a.score);
+  const target = document.getElementById("leaderboard-list");
+  if (!target) return;
+  target.innerHTML = rows.map((row, index) => `<button type="button" class="leader-row" data-player-id="${row.user_id}" data-player-name="${row.username || "Pilote"}">
+    <span>#${index+1}</span>${row.avatar_url ? `<img src="${row.avatar_url}" alt="">` : "<b>W</b>"}
+    <strong>${row.username || "Pilote"}</strong><small>${row.score} pts</small>
+  </button>`).join("");
+  target.querySelectorAll("[data-player-id]").forEach((button) => button.onclick = () => visitGarage(button.dataset.playerId, button.dataset.playerName));
+}
+
+async function visitGarage(playerId, playerName) {
+  const { data } = await supabaseClient.from("player_saves").select("collection,username,avatar_url").eq("user_id",playerId).maybeSingle();
+  if (!data) return;
+  const collection = data.collection || {};
+  const ids = Object.keys(collection).filter((id) => id !== "__holo" && collection[id] > 0);
+  document.getElementById("modal-root").innerHTML = `<article class="visitor-modal">
+    <button class="modal-close" type="button" id="close-visitor">×</button>
+    <h2>GARAGE DE ${playerName}</h2>
+    <div class="visitor-grid">${ids.map((id) => {
+      const car = CARS.find((item)=>item.id===id);
+      return car ? `<button type="button" data-trade-card="${id}">${car.brand} ${car.model}<small>×${collection[id]}</small></button>` : "";
+    }).join("")}</div>
+  </article>`;
+  document.getElementById("close-visitor").onclick = closeModal;
+  document.querySelectorAll("[data-trade-card]").forEach((button)=>button.onclick=()=>openTrade(playerId,button.dataset.tradeCard));
+}
+
+async function openTrade(toUserId, requestedCardId) {
+  const offered = CARS.filter((car) => (state.collection[car.id] || 0) > 1);
+  if (!offered.length) {
+    showSaveIndicator("Aucun doublon à proposer");
+    return;
+  }
+  const choice = window.prompt("ID de votre carte à offrir :\n" + offered.slice(0,20).map((car)=>`${car.id} — ${car.brand} ${car.model}`).join("\n"));
+  if (!choice || !(state.collection[choice] > 1)) return;
+  const { error } = await supabaseClient.from("trades").insert({
+    from_user_id: cloudUser.id,
+    to_user_id: toUserId,
+    offered_card_id: choice,
+    requested_card_id: requestedCardId,
+    status:"pending"
+  });
+  showSaveIndicator(error ? "Échange impossible" : "Échange proposé");
+}
+
+async function loadTrades() {
+  if (!supabaseClient || !cloudUser) return [];
+  const { data } = await supabaseClient.from("trades").select("*").or(`from_user_id.eq.${cloudUser.id},to_user_id.eq.${cloudUser.id}`).order("created_at",{ascending:false});
+  return data || [];
+}
+
+async function updateTrade(tradeId, status) {
+  if (!supabaseClient) return;
+  await supabaseClient.from("trades").update({status}).eq("id",tradeId);
+  showSaveIndicator(status === "accepted" ? "Échange accepté" : "Échange refusé");
+  renderProfileTrades();
+}
+
+async function renderProfileTrades() {
+  const target = document.getElementById("trades-list");
+  if (!target) return;
+  const trades = await loadTrades();
+  target.innerHTML = trades.map((trade) => `<article class="trade-row">
+    <strong>${trade.offered_card_id} → ${trade.requested_card_id}</strong>
+    <span>${trade.status}</span>
+    ${trade.status==="pending" && trade.to_user_id===cloudUser.id ? `<button type="button" data-accept="${trade.id}">Accepter</button><button type="button" data-decline="${trade.id}">Refuser</button>` : ""}
+  </article>`).join("");
+  target.querySelectorAll("[data-accept]").forEach((b)=>b.onclick=()=>updateTrade(b.dataset.accept,"accepted"));
+  target.querySelectorAll("[data-decline]").forEach((b)=>b.onclick=()=>updateTrade(b.dataset.decline,"declined"));
+}
 
 async function bootstrapAuthentication() {
   if (!supabaseClient && SUPABASE_CONFIGURED) {
