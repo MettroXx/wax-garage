@@ -41,6 +41,12 @@ alter table public.player_saves
 alter table public.player_saves
   add column if not exists booster_inventory jsonb not null default '{}'::jsonb;
 
+-- Autorisations PostgREST : RLS reste la sécurité finale.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.player_saves to authenticated;
+grant select on table public.player_saves to anon;
+grant usage, select on all sequences in schema public to authenticated;
+
 alter table public.player_saves enable row level security;
 
 drop policy if exists "Players can read their own save" on public.player_saves;
@@ -80,8 +86,11 @@ create table if not exists public.activity_feed (
   created_at timestamptz not null default timezone('utc', now())
 );
 alter table public.activity_feed enable row level security;
+grant select, insert on table public.activity_feed to authenticated;
+drop policy if exists "Activity readable by authenticated users" on public.activity_feed;
 create policy "Activity readable by authenticated users"
   on public.activity_feed for select to authenticated using (true);
+drop policy if exists "Players insert own activity" on public.activity_feed;
 create policy "Players insert own activity"
   on public.activity_feed for insert to authenticated with check (auth.uid() = user_id);
 
@@ -95,12 +104,16 @@ create table if not exists public.trades (
   created_at timestamptz not null default timezone('utc', now())
 );
 alter table public.trades enable row level security;
+grant select, insert, update on table public.trades to authenticated;
+drop policy if exists "Trade participants read" on public.trades;
 create policy "Trade participants read"
   on public.trades for select to authenticated
   using (auth.uid() = from_user_id or auth.uid() = to_user_id);
+drop policy if exists "Players create trade" on public.trades;
 create policy "Players create trade"
   on public.trades for insert to authenticated
   with check (auth.uid() = from_user_id);
+drop policy if exists "Recipients update trade" on public.trades;
 create policy "Recipients update trade"
   on public.trades for update to authenticated
   using (auth.uid() = to_user_id)
