@@ -112,6 +112,31 @@ const CAR_ROWS = [
   ["koenagera","Koenigsegg","Agera RS","2017","EU","Hypercars","Mythique",1160,2.8,447,"5.0 V8 Bi-turbo"],
   ["pagzonda","Pagani","Zonda R","2010","EU","Hypercars","Mythique",750,2.7,375,"6.0 V12 AMG"],
   ["rimirnevera","Rimac","Nevera","2022","EU","Hypercars","Mythique",1914,1.9,412,"4 moteurs électriques"],
+  ["alpinea110","Alpine","A110","2018","EU","Sportives","Épique",252,4.5,250,"1.8 Turbo"],
+  ["renault5turbo","Renault","R5 Turbo","1980","EU","Youngtimers","Épique",160,6.9,190,"1.4 Turbo central"],
+  ["renault4","Renault","4L","1961","EU","Citadines","Commune",32,32.0,100,"0.7 4-cylindres"],
+  ["peugeot3008","Peugeot","3008 GT Hybrid","2023","EU","SUV","Rare",300,5.9,240,"1.6 Hybrid"],
+  ["citroenami","Citroën","AMI","2020","EU","Citadines","Commune",8,99.9,45,"Moteur électrique"],
+  ["viper","Dodge","Viper SRT-10","2008","US","Supercars","Épique",600,3.6,306,"8.4 V10"],
+  ["plymouthcuda","Plymouth","Barracuda Hemi","1971","US","Muscle Cars","Épique",425,5.8,240,"7.0 HEMI V8"],
+  ["jeepgc","Jeep","Grand Cherokee Trackhawk","2018","US","SUV","Épique",707,3.7,290,"6.2 HEMI Supercharged"],
+  ["eldorado","Cadillac","Eldorado","1976","US","Classiques","Rare",215,10.5,200,"8.2 V8"],
+  ["delorean","DeLorean","DMC-12","1981","US","Youngtimers","Rare",130,10.5,177,"2.85 V6 PRV"],
+  ["lexuslfa","Lexus","LFA","2012","JDM","Supercars","Légendaire",560,3.7,325,"4.8 V10"],
+  ["toyota2000gt","Toyota","2000GT","1967","JDM","Classiques","Épique",150,8.5,220,"2.0 6-cylindres"],
+  ["nissan300zx","Nissan","300ZX Turbo","1990","JDM","Youngtimers","Rare",300,5.0,250,"3.0 VG30DETT"],
+  ["mitsubishi3000gt","Mitsubishi","3000GT VR-4","1996","JDM","Youngtimers","Épique",320,5.0,250,"3.0 6G72 Bi-turbo"],
+  ["mazda787b","Mazda","787B","1991","JDM","Compétition","Mythique",700,3.1,320,"R26B 4-Rotor"],
+  ["bmwz8","BMW","Z8","2000","EU","Youngtimers","Épique",400,4.7,250,"4.9 V8"],
+  ["mercedes190e","Mercedes-Benz","190E 2.5-16 Evo II","1990","EU","Youngtimers","Épique",235,7.5,250,"2.5 4-cylindres 16V"],
+  ["opelgt","Opel","GT","1972","EU","Classiques","Rare",90,11.6,185,"1.9 4-cylindres"],
+  ["audietrongt","Audi","e-tron GT","2024","EU","Sportives","Épique",646,3.3,250,"Électrique Dual Motor"],
+  ["vwidbuzz","Volkswagen","ID. Buzz GTX","2024","EU","Utilitaires","Rare",340,6.4,160,"Électrique Dual Motor"],
+  ["ferrari250gto","Ferrari","250 GTO","1962","EU","Classiques","Mythique",300,6.1,280,"3.0 V12"],
+  ["lambocountach","Lamborghini","Countach 5000 QV","1985","EU","Youngtimers","Épique",455,4.7,295,"5.2 V12"],
+  ["fiat124","Fiat","124 Spider","1966","EU","Classiques","Rare",90,11.0,175,"1.4 Twin-Cam"],
+  ["alfa33stradale","Alfa Romeo","33 Stradale","2024","EU","Hypercars","Mythique",750,2.0,333,"3.0 V6 Bi-turbo"],
+  ["mclarenf1","McLaren","F1","1992","EU","Hypercars","Mythique",627,3.2,391,"6.1 V12 BMW"],
   ["fordgt","Ford","GT","2017","US","Supercars","Légendaire",647,3.0,348,"3.5 V6 EcoBoost"],
   ["smart","Smart","Fortwo","2018","EU","Citadines","Commune",90,11.9,151,"0.9 Turbo"]
 ];
@@ -130,9 +155,9 @@ window.CARS = CAR_ROWS.map(([id, brand, name, year, region, category, rarity, po
   const model = name;
   const origin = region === "JDM" ? "Japon" : region === "US" ? "États-Unis" : "Europe";
   let country = "Italie & autres";
-  if (["Renault","Peugeot","Citroën","Dacia","Bugatti"].includes(brand)) country = "France";
-  else if (["Ford","Chevrolet","Dodge","Tesla","Cadillac"].includes(brand)) country = "USA";
-  else if (["Toyota","Honda","Mazda","Nissan","Subaru","Mitsubishi","Suzuki"].includes(brand)) country = "Japon";
+  if (["Renault","Peugeot","Citroën","Dacia","Bugatti","Alpine"].includes(brand)) country = "France";
+  else if (["Ford","Chevrolet","Dodge","Tesla","Cadillac","Plymouth","Jeep","DeLorean"].includes(brand)) country = "USA";
+  else if (["Toyota","Honda","Mazda","Nissan","Subaru","Mitsubishi","Suzuki","Lexus"].includes(brand)) country = "Japon";
   else if (["Volkswagen","BMW","Audi","Mercedes-AMG","Mercedes-Benz","Mercedes-Maybach","Porsche","Opel","Smart"].includes(brand)) country = "Allemagne";
   else if (["Ferrari","Lamborghini","Fiat","Abarth","Alfa Romeo","Maserati","Pagani","Rimac","Lancia"].includes(brand)) country = "Italie & autres";
   else if (["Lotus","Aston Martin","Jaguar","McLaren","Koenigsegg","Mini"].includes(brand)) country = "Italie & autres";

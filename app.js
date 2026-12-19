@@ -40,6 +40,7 @@ const BOOSTERS = [
 
 const defaultState = {
   collection: {},
+  holoCollection: {},
   boosterCredits: 1,
   nextBoosterAt: 0,
   boostersOpened: 0,
@@ -92,7 +93,7 @@ function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (!saved) return structuredClone(defaultState);
-    const loaded = { ...structuredClone(defaultState), ...saved, collection: saved.collection || {}, missionsClaimed: saved.missionsClaimed || [] };
+    const loaded = { ...structuredClone(defaultState), ...saved, collection: saved.collection || {}, holoCollection: saved.holoCollection || {}, missionsClaimed: saved.missionsClaimed || [] };
     loaded.boosterCredits = Math.min(MAX_BOOSTER_STOCK, Math.max(0, Number(loaded.boosterCredits) || 0));
     return loaded;
   } catch (error) {
@@ -137,6 +138,11 @@ async function loadCloudSave(user) {
 
   if (data) {
     state.collection = data.collection || {};
+    state.holoCollection = data.collection?.__holo || state.holoCollection || {};
+    if (data.collection?.__holo) {
+      state.collection = { ...data.collection };
+      delete state.collection.__holo;
+    }
     state.boosterCredits = Math.min(MAX_BOOSTER_STOCK, Number(data.drops_count) || 0);
     state.nextBoosterAt = Number(data.last_drop_timestamp) || 0;
     state.pity = Number(data.pity_counter) || 0;
@@ -169,7 +175,7 @@ async function saveCloudState() {
     user_id: cloudUser.id,
     username: profileIdentity.username,
     avatar_url: profileIdentity.avatarUrl,
-    collection: state.collection,
+    collection: { ...state.collection, __holo: state.holoCollection },
     drops_count: Math.min(MAX_BOOSTER_STOCK, state.boosterCredits),
     last_drop_timestamp: state.nextBoosterAt || 0,
     missions_state: {
@@ -209,7 +215,7 @@ function isBoosterAvailable() {
 }
 
 function getUniqueCount() {
-  return Object.keys(state.collection).length;
+  return Object.keys(state.collection).filter((id) => id !== "__holo").length;
 }
 
 function getCollectedCountByRarity(rarity) {
@@ -303,11 +309,15 @@ function openBoosters() {
         if (epics.length) car = epics[Math.floor(Math.random() * epics.length)];
         state.pity = 0;
       }
-      pack.push(car);
+      const holo = Math.random() < 0.02;
+      pack.push({ ...car, holo });
     }
   }
 
-  pack.forEach((car) => { state.collection[car.id] = (state.collection[car.id] || 0) + 1; });
+  pack.forEach((car) => {
+    state.collection[car.id] = (state.collection[car.id] || 0) + 1;
+    if (car.holo) state.holoCollection[car.id] = (state.holoCollection[car.id] || 0) + 1;
+  });
   state.boostersOpened += openAmount;
   saveState();
   renderReveal(pack);
@@ -324,13 +334,18 @@ function imageMarkup(car) {
 
 function cardMarkup(car, collectionMode = false, locked = false) {
   const count = state.collection[car.id] || 0;
-  return `<button class="card-flip ${locked ? "locked-card" : ""}" type="button" data-card-id="${car.id}"
+  const holoCount = state.holoCollection?.[car.id] || 0;
+  const holo = Boolean(car.holo || holoCount > 0);
+  const regionCode = car.country === "France" ? "FR" : car.country === "USA" ? "US" : car.country === "Japon" ? "JP" : car.country === "Allemagne" ? "DE" : "EU/IT";
+  return `<button class="card-flip ${locked ? "locked-card" : ""} ${holo ? "holo-card" : ""}" type="button" data-card-id="${car.id}"
     style="--rarity:${RARITY_COLORS[car.rarity]}" aria-label="Voir ${car.brand} ${car.model}">
     <span class="card-inner">
       <span class="card-face card-front">
         ${imageMarkup(car)}
         <span class="card-front-info">
           <span class="rarity-badge">${car.rarity}</span>
+          <span class="region-badge">${regionCode}</span>
+          ${holo ? '<span class="holo-badge">HOLO</span>' : ""}
           <h3>${car.brand}</h3>
           <p>${car.model} · ×${count}</p>
         </span>
@@ -496,7 +511,7 @@ function renderMissions() {
 }
 
 function renderProfile() {
-  const totalCards = Object.values(state.collection).reduce((sum, count) => sum + count, 0);
+  const totalCards = Object.entries(state.collection).filter(([id]) => id !== "__holo").reduce((sum, [, count]) => sum + Number(count || 0), 0);
   const identity = profileIdentity;
   return `${headerMarkup()}
     <section class="page-section profile-page">
@@ -596,16 +611,20 @@ function openCardZoom(carId) {
   if (!car) return;
   const index = CARS.findIndex((item) => item.id === carId);
   const count = state.collection[car.id] || 0;
+  const holoCount = state.holoCollection?.[car.id] || 0;
+  const regionCode = car.country === "France" ? "FR" : car.country === "USA" ? "US" : car.country === "Japon" ? "JP" : car.country === "Allemagne" ? "DE" : "EU/IT";
   const modalRoot = document.getElementById("modal-root");
   modalRoot.innerHTML = `<article class="card-zoom-modal" style="--rarity:${RARITY_COLORS[car.rarity]}">
     <button class="zoom-close" type="button" id="close-card-zoom" aria-label="Fermer">×</button>
     <div class="zoom-stage">
-      <button class="card-flip zoom-card" type="button" data-zoom-card="${car.id}" style="--rarity:${RARITY_COLORS[car.rarity]}" aria-label="${car.brand} ${car.model}">
+      <button class="card-flip zoom-card ${holoCount > 0 ? "holo-card" : ""}" type="button" data-zoom-card="${car.id}" style="--rarity:${RARITY_COLORS[car.rarity]}" aria-label="${car.brand} ${car.model}">
         <span class="card-inner">
           <span class="card-face card-front">
             ${imageMarkup(car)}
             <span class="card-front-info">
               <span class="rarity-badge">${car.rarity}</span>
+              <span class="region-badge">${regionCode}</span>
+              ${holoCount > 0 ? '<span class="holo-badge">HOLO</span>' : ""}
               <h3>${car.brand}</h3>
               <p>${car.model} · ×${count}</p>
             </span>

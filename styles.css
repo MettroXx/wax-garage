@@ -195,6 +195,50 @@ button { font: inherit; }
 .card-image-fallback[hidden] { display:none; }
 .card-front-info { display:block; padding:7px 6px 4px; text-align:left; }
 .rarity-badge { display:inline-block; border:1px solid var(--rarity); border-radius:999px; padding:3px 6px; color:white; background:linear-gradient(135deg,color-mix(in srgb,var(--rarity) 75%,#111),var(--rarity)); box-shadow:0 2px 10px color-mix(in srgb,var(--rarity) 20%,transparent); font-size:7px; font-weight:950; text-transform:uppercase; letter-spacing:.5px; }
+.region-badge,
+.holo-badge {
+  display:inline-block;
+  margin-left:4px;
+  border:1px solid rgba(255,255,255,.24);
+  border-radius:999px;
+  padding:3px 6px;
+  color:white;
+  background:linear-gradient(135deg,#34343d,#17171c);
+  font-size:7px;
+  font-weight:950;
+  letter-spacing:.6px;
+  box-shadow:0 3px 9px rgba(0,0,0,.32);
+  vertical-align:middle;
+}
+.holo-badge {
+  border-color:#f9d976;
+  color:#17120a;
+  background:linear-gradient(135deg,#fff1a8,#d7a928,#fff7c7,#b88a18);
+  text-shadow:0 1px rgba(255,255,255,.35);
+  animation:holoPulse 2.4s ease-in-out infinite;
+}
+.holo-card .card-face {
+  border:3px solid transparent;
+  background:
+    linear-gradient(var(--panel),var(--panel)) padding-box,
+    conic-gradient(from var(--holo-angle,0deg),#c7952d,#fff1a1,#6be3ff,#ed71c2,#c7952d) border-box;
+  box-shadow:0 10px 26px rgba(0,0,0,.42),0 0 20px rgba(255,221,109,.32);
+  animation:holoBorder 4s linear infinite;
+}
+.holo-card::after {
+  content:"";
+  position:absolute;
+  z-index:7;
+  inset:-2px;
+  border-radius:14px;
+  opacity:.55;
+  pointer-events:none;
+  background:
+    linear-gradient(115deg,transparent 20%,rgba(255,255,255,.62) 44%,rgba(105,226,255,.28) 48%,transparent 68%);
+  background-size:220% 220%;
+  background-position:var(--mx) var(--my);
+  mix-blend-mode:screen;
+}
 .card-front-info h3 { margin:5px 0 1px; font-size:10px; }
 .card-front-info p { margin:0; color:var(--muted); font-size:8px; }
 .back-stats { display:grid; gap:3px; font-size:8px; color:var(--muted); }
@@ -279,6 +323,13 @@ button { font: inherit; }
   100% { transform:scale(1); filter:brightness(1); }
 }
 .booster-flash { animation:boosterFlash .55s ease; }
+@keyframes holoPulse {
+  0%,100% { filter:brightness(.92); }
+  50% { filter:brightness(1.18); box-shadow:0 0 12px rgba(255,221,109,.45); }
+}
+@keyframes holoBorder {
+  to { --holo-angle:360deg; }
+}
 
 .auth-hidden { display:none !important; }
 .login-screen {
