@@ -10,8 +10,36 @@ create table if not exists public.player_saves (
   updated_at timestamptz not null default timezone('utc', now())
 );
 
+-- Colonnes envoyées par app.js (migration sûre pour une table déjà créée)
+alter table public.player_saves add column if not exists username text;
+alter table public.player_saves add column if not exists avatar_url text;
+alter table public.player_saves add column if not exists collection jsonb not null default '{}'::jsonb;
+alter table public.player_saves add column if not exists drops_count integer not null default 1;
+alter table public.player_saves add column if not exists last_drop_timestamp bigint not null default 0;
+alter table public.player_saves add column if not exists missions_state jsonb not null default '{}'::jsonb;
+alter table public.player_saves add column if not exists pity_counter integer not null default 0;
+alter table public.player_saves add column if not exists updated_at timestamptz not null default timezone('utc', now());
+
 alter table public.player_saves
   add column if not exists credits integer not null default 0;
+alter table public.player_saves
+  add column if not exists daily_streak integer not null default 0;
+alter table public.player_saves
+  add column if not exists last_daily_claim date;
+alter table public.player_saves
+  add column if not exists daily_state jsonb not null default '{}'::jsonb;
+alter table public.player_saves
+  add column if not exists extra_missions jsonb not null default '{}'::jsonb;
+alter table public.player_saves
+  add column if not exists albums_claimed jsonb not null default '[]'::jsonb;
+alter table public.player_saves
+  add column if not exists duel_state jsonb not null default '{}'::jsonb;
+alter table public.player_saves
+  add column if not exists sold_count integer not null default 0;
+alter table public.player_saves
+  add column if not exists fused_count integer not null default 0;
+alter table public.player_saves
+  add column if not exists booster_inventory jsonb not null default '{}'::jsonb;
 
 alter table public.player_saves enable row level security;
 

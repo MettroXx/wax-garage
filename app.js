@@ -153,7 +153,12 @@ async function loadCloudSave(user) {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (error) console.error("Lecture de la sauvegarde cloud impossible.", error);
+  if (error) console.error("[Supabase player_saves select]", {
+    message: error.message,
+    code: error.code,
+    details: error.details,
+    hint: error.hint
+  });
 
   if (data) {
     state.collection = data.collection || {};
@@ -169,14 +174,18 @@ async function loadCloudSave(user) {
     state.missionsClaimed = missions.claimed || [];
     state.boostersOpened = Number(missions.boostersOpened) || 0;
     state.credits = Math.max(0, Number(missions.credits) || Number(data.credits) || 0);
-    state.daily = missions.daily || state.daily;
-    state.extraMissions = missions.extraMissions || state.extraMissions;
-    state.albumsClaimed = missions.albumsClaimed || state.albumsClaimed;
-    state.duelWinsToday = missions.duelWinsToday || 0;
-    state.duelDate = missions.duelDate || "";
-    state.soldCount = missions.soldCount || 0;
-    state.fusedCount = missions.fusedCount || 0;
-    state.boosterInventory = missions.boosterInventory || state.boosterInventory;
+    state.daily = data.daily_state || missions.daily || {
+      ...state.daily,
+      streak: Number(data.daily_streak) || state.daily.streak,
+      lastClaim: data.last_daily_claim || state.daily.lastClaim
+    };
+    state.extraMissions = data.extra_missions || missions.extraMissions || state.extraMissions;
+    state.albumsClaimed = data.albums_claimed || missions.albumsClaimed || state.albumsClaimed;
+    state.duelWinsToday = Number(data.duel_state?.winsToday) || missions.duelWinsToday || 0;
+    state.duelDate = data.duel_state?.date || missions.duelDate || "";
+    state.soldCount = Number(data.sold_count) || missions.soldCount || 0;
+    state.fusedCount = Number(data.fused_count) || missions.fusedCount || 0;
+    state.boosterInventory = data.booster_inventory || missions.boosterInventory || state.boosterInventory;
   } else {
     await saveCloudState();
   }
@@ -215,6 +224,20 @@ async function recordRareActivity(car, holo) {
 
 async function saveCloudState() {
   if (!cloudUser || !supabaseClient) return;
+  const missionsState = {
+    claimed: state.missionsClaimed,
+    boostersOpened: state.boostersOpened,
+    pityCounter: state.pity,
+    credits: state.credits,
+    daily: state.daily,
+    extraMissions: state.extraMissions,
+    albumsClaimed: state.albumsClaimed,
+    duelWinsToday: state.duelWinsToday,
+    duelDate: state.duelDate,
+    soldCount: state.soldCount,
+    fusedCount: state.fusedCount,
+    boosterInventory: state.boosterInventory
+  };
   const payload = {
     user_id: cloudUser.id,
     username: profileIdentity.username,
@@ -223,25 +246,50 @@ async function saveCloudState() {
     drops_count: Math.min(MAX_BOOSTER_STOCK, state.boosterCredits),
     credits: state.credits,
     last_drop_timestamp: state.nextBoosterAt || 0,
-    missions_state: {
-      claimed: state.missionsClaimed,
-      boostersOpened: state.boostersOpened,
-      pityCounter: state.pity,
-      credits: state.credits,
-      daily: state.daily,
-      extraMissions: state.extraMissions,
-      albumsClaimed: state.albumsClaimed,
-      duelWinsToday: state.duelWinsToday,
-      duelDate: state.duelDate,
-      soldCount: state.soldCount,
-      fusedCount: state.fusedCount,
-      boosterInventory: state.boosterInventory
+    missions_state: missionsState,
+    daily_streak: Number(state.daily?.streak) || 0,
+    last_daily_claim: state.daily?.lastClaim || null,
+    daily_state: state.daily || {},
+    extra_missions: state.extraMissions || {},
+    albums_claimed: state.albumsClaimed || [],
+    duel_state: {
+      winsToday: state.duelWinsToday || 0,
+      date: state.duelDate || ""
     },
+    sold_count: Number(state.soldCount) || 0,
+    fused_count: Number(state.fusedCount) || 0,
+    booster_inventory: state.boosterInventory || {},
     pity_counter: state.pity,
     updated_at: new Date().toISOString()
   };
-  const { error } = await supabaseClient.from("player_saves").upsert(payload, { onConflict: "user_id" });
-  showSaveIndicator(error ? "Erreur de sauvegarde" : "Sauvegarde cloud");
+  let { error } = await supabaseClient.from("player_saves").upsert(payload, { onConflict: "user_id" });
+  if (error && (error.code === "42703" || error.message?.includes("column"))) {
+    const compatiblePayload = {
+      user_id: payload.user_id,
+      username: payload.username,
+      avatar_url: payload.avatar_url,
+      collection: payload.collection,
+      drops_count: payload.drops_count,
+      last_drop_timestamp: payload.last_drop_timestamp,
+      missions_state: payload.missions_state,
+      pity_counter: payload.pity_counter,
+      updated_at: payload.updated_at
+    };
+    const fallback = await supabaseClient.from("player_saves").upsert(compatiblePayload, { onConflict: "user_id" });
+    error = fallback.error;
+  }
+  if (error) {
+    console.error("[Supabase player_saves upsert]", {
+      message: error.message,
+      code: error.code,
+      details: error.details,
+      hint: error.hint,
+      payloadKeys: Object.keys(payload)
+    });
+    showSaveIndicator(`Sauvegarde impossible : ${error.message}`);
+  } else {
+    showSaveIndicator("Sauvegarde cloud");
+  }
 }
 
 function showSaveIndicator(message) {
