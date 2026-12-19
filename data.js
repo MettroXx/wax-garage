@@ -151,6 +151,13 @@ const fallbackSvg = "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(`
     <circle cx="610" cy="430" r="75" fill="#111"/><circle cx="610" cy="430" r="38" fill="#5b5b64"/>
   </svg>`);
 
+window.COMMONS_IMAGE_OVERRIDES = {
+  "306": "https://upload.wikimedia.org/wikipedia/commons/8/8a/Peugeot_306_S16.jpg",
+  "205gti": "https://upload.wikimedia.org/wikipedia/commons/b/ba/1990_Peugeot_205_GTi_1.6_Front.jpg",
+  "2cv": "https://upload.wikimedia.org/wikipedia/commons/6/6d/1984_Citro%C3%ABn_2CV6_Transat_%26_1986_Citro%C3%ABn_2CV6_%2813473138974%29.jpg",
+  "megane3": "https://upload.wikimedia.org/wikipedia/commons/7/70/Renault_M%C3%A9gane_III_Phase_I_F%C3%BCnft%C3%BCrer_Dynamique_Perlmuttschwarz.JPG"
+};
+
 window.CARS = CAR_ROWS.map(([id, brand, name, year, region, category, rarity, power, zeroToHundred, topSpeed, engine]) => {
   const model = name;
   const origin = region === "JDM" ? "Japon" : region === "US" ? "États-Unis" : "Europe";
@@ -171,8 +178,7 @@ window.CARS = CAR_ROWS.map(([id, brand, name, year, region, category, rarity, po
   };
 });
 
-window.COMMONS_IMAGE_OVERRIDES = COMMONS_IMAGE_OVERRIDES;
-Object.entries(COMMONS_IMAGE_OVERRIDES).forEach(([id, url]) => {
+Object.entries(window.COMMONS_IMAGE_OVERRIDES).forEach(([id, url]) => {
   const car = window.CARS.find((item) => item.id === id);
   if (car) car.image = url;
 });
@@ -184,12 +190,6 @@ const COMMONS_IMAGE_ALIASES = {
 };
 window.COMMONS_IMAGE_ALIASES = COMMONS_IMAGE_ALIASES;
 
-const COMMONS_IMAGE_OVERRIDES = {
-  "306": "https://upload.wikimedia.org/wikipedia/commons/8/8a/Peugeot_306_S16.jpg",
-  "205gti": "https://upload.wikimedia.org/wikipedia/commons/b/ba/1990_Peugeot_205_GTi_1.6_Front.jpg",
-  "2cv": "https://upload.wikimedia.org/wikipedia/commons/6/6d/1984_Citro%C3%ABn_2CV6_Transat_%26_1986_Citro%C3%ABn_2CV6_%2813473138974%29.jpg",
-  "megane3": "https://upload.wikimedia.org/wikipedia/commons/7/70/Renault_M%C3%A9gane_III_Phase_I_F%C3%BCnft%C3%BCrer_Dynamique_Perlmuttschwarz.JPG"
-};
 async function searchCommonsCarImage(car) {
   const aliasQueries = COMMONS_IMAGE_ALIASES[car.id] || [`${car.brand} ${car.name}`];
   for (const query of aliasQueries) {
@@ -237,7 +237,7 @@ async function searchCommonsCarImage(car) {
 async function hydrateExactCarImages() {
   for (let index = 0; index < window.CARS.length; index++) {
     const car = window.CARS[index];
-    if (COMMONS_IMAGE_OVERRIDES[car.id]) continue;
+    if (window.COMMONS_IMAGE_OVERRIDES[car.id]) continue;
     const image = await searchCommonsCarImage(car);
     if (image) car.image = image;
     if (index % 5 === 4) await new Promise((resolve) => setTimeout(resolve, 350));
