@@ -728,30 +728,46 @@ function renderCollection() {
 }
 
 function missionMarkup() {
-  return [...getMissionDefinitions(), ...getExtraMissionDefinitions()].map((mission) => {
+  const missions = [...getMissionDefinitions(), ...getExtraMissionDefinitions()].map((mission) => {
     const complete = mission.current >= mission.target;
     const claimed = state.missionsClaimed.includes(mission.id);
+    const status = claimed ? 2 : complete ? 0 : 1;
+    return { ...mission, complete, claimed, status };
+  }).sort((a,b) => a.status - b.status);
+
+  return missions.map((mission) => {
     const percent = Math.min(100, (mission.current / mission.target) * 100);
-    return `<article class="mission-card ${claimed ? "claimed" : ""}">
-      <div class="mission-card-header"><div><h3>${mission.title}</h3><p>${mission.description}</p></div><strong>${getExtraMissionDefinitions().some((item)=>item.id===mission.id) ? `+${mission.reward} CR` : `+${mission.reward} DROP`}</strong></div>
+    const rewardExtra = getExtraMissionDefinitions().some((item)=>item.id===mission.id);
+    return `<article class="mission-card ${mission.claimed ? "claimed" : ""} ${mission.complete && !mission.claimed ? "ready" : ""}">
+      <div class="mission-card-header">
+        <h3>${mission.title}</h3>
+        <span class="mission-reward">${rewardExtra ? `+${mission.reward} CR` : `+${mission.reward} DROP`}</span>
+      </div>
+      <p class="mission-description">${mission.description}</p>
       <div class="mission-progress"><span style="width:${percent}%"></span></div>
-      <button type="button" data-claim="${mission.id}" ${complete && !claimed ? "" : "disabled"}>
-        ${claimed ? "RÉCLAMÉ" : complete ? "RÉCLAMER" : `${mission.current} / ${mission.target}`}
-      </button>
+      ${mission.claimed
+        ? `<div class="mission-claimed">✓ RÉCLAMÉ</div>`
+        : `<button type="button" class="mission-action ${mission.complete ? "ready" : ""}" data-claim="${mission.id}" ${mission.complete ? "" : "disabled"}>
+            ${mission.complete ? "RÉCLAMER" : `${mission.current} / ${mission.target}`}
+          </button>`}
     </article>`;
   }).join("");
 }
 
 function renderMissions() {
   return `${headerMarkup()}
-    <section class="page-section">
+    <section class="page-section missions-page">
       <div class="page-heading"><span>OBJECTIFS</span><h1>MISSIONS</h1></div>
-      <button type="button" class="mission-duel-button" id="start-duel">
-        <span>DUEL DE SPECS</span><small>Gagner jusqu'à 50 CR</small>
-      </button>
-      <button type="button" class="mission-daily-button" id="claim-daily">
-        <span>DAILY STREAK</span><small>Jour ${(state.daily?.streak || 0) + 1}</small>
-      </button>
+      <div class="mission-actions-grid">
+        <button type="button" class="mission-duel-button" id="start-duel">
+          <span class="action-icon">⚔</span>
+          <span><strong>DUEL DE SPECS</strong><small>Gagner jusqu'à 50 CR</small></span>
+        </button>
+        <button type="button" class="mission-daily-button" id="claim-daily">
+          <span class="action-icon">♛</span>
+          <span><strong>DAILY STREAK</strong><small>Jour ${(state.daily?.streak || 0) + 1}</small></span>
+        </button>
+      </div>
       <div class="missions-list">${missionMarkup()}</div>
     </section>`;
 }
