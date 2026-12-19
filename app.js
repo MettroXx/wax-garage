@@ -63,6 +63,7 @@ let state = loadState();
 let activeTab = "drops";
 let openAmount = 1;
 let revealMode = false;
+let dropsSubView = "booster";
 
 // Recalcule les boosters accumulés, y compris après une fermeture de l'application.
 function syncBoosterCredits(now = Date.now()) {
@@ -441,6 +442,26 @@ function cardMarkup(car, collectionMode = false, locked = false) {
   </button>`;
 }
 
+function dropsSubViewMarkup() {
+  if (dropsSubView === "boutique") {
+    return `<div class="drops-subpanel shop-panel">
+      ${BOOSTER_SHOP.map((item) => `
+        <button type="button" data-buy-booster="${item.id}">
+          <strong>${item.title}</strong>
+          <span>${item.price} CR · possédé ×${state.boosterInventory[item.id] || 0}</span>
+        </button>`).join("")}
+    </div>`;
+  }
+  if (dropsSubView === "fusion") {
+    return `<div class="drops-subpanel fusion-panel">
+      ${["Commune","Rare","Épique","Légendaire"].map((rarity) =>
+        `<button type="button" data-fuse="${rarity}">${rarity}<span>5 doublons → supérieur</span></button>`
+      ).join("")}
+    </div>`;
+  }
+  return "";
+}
+
 function headerMarkup() {
   syncBoosterCredits();
   const timer = state.boosterCredits >= MAX_BOOSTER_STOCK
@@ -459,6 +480,7 @@ function headerMarkup() {
       ${identity ? `<div class="discord-user" title="${identity.username}">
         ${identity.avatarUrl ? `<img src="${identity.avatarUrl}" alt="${identity.username}">` : `<span>DIS</span>`}
       </div>` : ""}
+      <button class="header-daily" type="button" data-go-daily title="Daily Streak">STREAK · ${state.daily?.streak || 0}</button>
       <button class="mission-button" type="button" data-go-missions aria-label="Missions">✓${missionCount ? `<b>${missionCount}</b>` : ""}</button>
     </div>
   </header>`;
@@ -505,22 +527,17 @@ function renderDrops() {
             <button type="button" class="${openAmount === 1 ? "active" : ""}" data-open-amount="1">×1</button>
             <button type="button" class="${openAmount === 5 ? "active" : ""}" data-open-amount="5" ${state.boosterCredits >= 5 ? "" : "disabled"}>×5</button>
           </div>
-          <div class="economy-grid">
-            <section class="economy-panel">
-              <h3>FUSION</h3>
-              ${["Commune","Rare","Épique","Légendaire"].map((rarity)=>`<button type="button" data-fuse="${rarity}">${rarity} ×5</button>`).join("")}
-            </section>
-            <section class="economy-panel">
-              <h3>BOUTIQUE</h3>
-              ${BOOSTER_SHOP.map((item)=>`<button type="button" data-buy-booster="${item.id}">${item.title}<small>${item.price} CR · possédé ×${state.boosterInventory[item.id] || 0}</small></button>`).join("")}
-            </section>
-          </div>
-          <button type="button" class="daily-button" id="claim-daily">DAILY STREAK · Jour ${(state.daily?.streak || 0) + 1}</button>
-          <button type="button" class="duel-button" id="start-duel">DUEL DE SPECS</button>
           <button class="open-button" type="button" id="open-booster" ${available && (openAmount === 1 || state.boosterCredits >= 5) ? "" : "disabled"}>
             <span>OUVRIR</span><small>${openAmount === 1 ? "3 cartes" : "15 cartes"}</small>
           </button>
         </div>
+        <div class="drops-subtabs" role="tablist" aria-label="Menus des drops">
+          ${["booster","boutique","fusion"].map((view) => `
+            <button type="button" class="${dropsSubView === view ? "active" : ""}" data-drops-view="${view}">
+              ${view === "booster" ? "BOOSTER" : view === "boutique" ? "BOUTIQUE" : "FUSION"}
+            </button>`).join("")}
+        </div>
+        ${dropsSubViewMarkup()}
       </section>
 
       <aside class="drop-info">
@@ -626,6 +643,12 @@ function renderMissions() {
   return `${headerMarkup()}
     <section class="page-section">
       <div class="page-heading"><span>OBJECTIFS</span><h1>MISSIONS</h1></div>
+      <button type="button" class="mission-duel-button" id="start-duel">
+        <span>DUEL DE SPECS</span><small>Gagner jusqu'à 50 CR</small>
+      </button>
+      <button type="button" class="mission-daily-button" id="claim-daily">
+        <span>DAILY STREAK</span><small>Jour ${(state.daily?.streak || 0) + 1}</small>
+      </button>
       <div class="missions-list">${missionMarkup()}</div>
     </section>`;
 }
@@ -1001,6 +1024,13 @@ function bindEvents() {
   document.querySelectorAll(".nav-item").forEach((item) => item.onclick = () => { activeTab = item.dataset.tab; closeModal(); render(); });
   document.querySelectorAll("[data-go-drops]").forEach((item) => item.onclick = () => { activeTab = "drops"; render(); });
   document.querySelectorAll("[data-go-missions]").forEach((item) => item.onclick = () => { activeTab = "missions"; render(); });
+  document.querySelectorAll("[data-go-daily]").forEach((item) => item.onclick = () => {
+    if (state.daily?.lastClaim === todayKey()) {
+      showSaveIndicator("Récompense déjà récupérée");
+      return;
+    }
+    claimDaily();
+  });
 
   document.querySelectorAll("[data-carousel]").forEach((button) => button.onclick = () => {
     state.selectedBooster = (state.selectedBooster + Number(button.dataset.carousel) + BOOSTERS.length) % BOOSTERS.length;
@@ -1011,6 +1041,10 @@ function bindEvents() {
   });
   document.querySelectorAll("[data-region]").forEach((button) => button.onclick = () => {
     state.activeFilter = button.dataset.region; saveState(); render();
+  });
+  document.querySelectorAll("[data-drops-view]").forEach((button) => button.onclick = () => {
+    dropsSubView = button.dataset.dropsView;
+    render();
   });
   document.querySelectorAll("[data-open-amount]").forEach((button) => button.onclick = () => {
     if (button.disabled) return;

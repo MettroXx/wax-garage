@@ -125,8 +125,32 @@ button { font: inherit; }
 .pity-track, .meter-track, .mission-progress { height:5px; margin-top:8px; border-radius:999px; background:#292930; overflow:hidden; }
 .pity-track span, .meter-track span, .mission-progress span { height:100%; display:block; border-radius:inherit; background:linear-gradient(90deg,var(--red),#d89aef); transition:.4s ease; }
 
-.open-controls { width:min(100%,360px); display:grid; grid-template-columns:82px 1fr; gap:8px; margin-top:10px; }
-.multiplier { display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--panel); }
+.open-controls {
+  width:min(100%,360px);
+  min-height:44px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:12px;
+  margin-top:10px;
+}
+.open-controls .open-button {
+  flex:1 1 auto;
+  width:auto;
+  min-width:0;
+  height:44px;
+  white-space:nowrap;
+}
+.multiplier {
+  flex:0 0 82px;
+  height:44px;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  border:1px solid var(--line);
+  border-radius:10px;
+  overflow:hidden;
+  background:var(--panel);
+}
 .multiplier button { border:0; background:transparent; color:var(--muted); font-size:11px; font-weight:900; cursor:pointer; }
 .multiplier button.active { color:white; background:#29292f; }
 .multiplier button:disabled { opacity:.35; cursor:not-allowed; }
@@ -328,6 +352,75 @@ button { font: inherit; }
   background:linear-gradient(135deg,rgba(234,179,8,.18),var(--panel));display:grid;align-content:center;padding:0 8px;
 }
 .credits-badge span{color:#eab308;font-size:8px;letter-spacing:1px}.credits-badge strong{font-size:12px}
+.header-daily {
+  height:44px;
+  min-width:72px;
+  border:1px solid rgba(234,179,8,.35);
+  border-radius:10px;
+  background:linear-gradient(135deg,rgba(234,179,8,.16),var(--panel));
+  color:#f5d76e;
+  font-size:8px;
+  font-weight:950;
+  cursor:pointer;
+}
+.drops-subtabs {
+  width:min(100%,360px);
+  height:40px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  margin-top:8px;
+  padding:4px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--panel);
+}
+.drops-subtabs button {
+  flex:1;
+  height:30px;
+  border:0;
+  border-radius:7px;
+  background:transparent;
+  color:var(--muted);
+  font-size:8px;
+  font-weight:950;
+  cursor:pointer;
+}
+.drops-subtabs button.active {
+  background:linear-gradient(135deg,#b91f2d,#e63946);
+  color:white;
+  box-shadow:0 5px 14px rgba(230,57,70,.18);
+}
+.drops-subpanel {
+  width:min(100%,360px);
+  max-height:220px;
+  margin-top:8px;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:6px;
+  overflow-y:auto;
+}
+.drops-subpanel button {
+  min-height:48px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  background:var(--panel);
+  color:white;
+  font-size:9px;
+  font-weight:900;
+  cursor:pointer;
+}
+.drops-subpanel button strong,
+.drops-subpanel button span {
+  display:block;
+  line-height:1.25;
+}
+.drops-subpanel button span {
+  margin-top:3px;
+  color:#eab308;
+  font-size:7px;
+}
 .economy-grid{width:min(100%,360px);display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .economy-panel{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:8px}
 .economy-panel h3{margin:0 0 6px;font-size:9px;color:#eab308;letter-spacing:1px}
@@ -335,6 +428,23 @@ button { font: inherit; }
 .economy-panel button small{display:block;color:#eab308;font-size:7px}
 .daily-button,.duel-button,.sell-all-button{width:min(100%,360px);min-height:40px;margin-top:8px;border:1px solid var(--line);border-radius:9px;background:linear-gradient(135deg,#b91f2d,#e63946);color:white;font-size:9px;font-weight:950;cursor:pointer}
 .duel-button{background:linear-gradient(135deg,#4f46e5,#7c3aed)}
+.mission-duel-button,.mission-daily-button {
+  width:calc(50% - 4px);
+  min-height:48px;
+  margin:0 2px 10px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--panel);
+  color:white;
+  cursor:pointer;
+  font-size:9px;
+  font-weight:950;
+}
+.mission-duel-button { background:linear-gradient(135deg,#4f46e5,#7c3aed); }
+.mission-daily-button { background:linear-gradient(135deg,#9a6700,#eab308); }
+.mission-duel-button span,.mission-duel-button small,
+.mission-daily-button span,.mission-daily-button small { display:block; }
+.mission-duel-button small,.mission-daily-button small { margin-top:3px;font-size:7px;opacity:.78; }
 .sell-all-button{display:block;margin:10px auto;background:linear-gradient(135deg,#eab308,#b45309)}
 .album-section{margin:14px 0}.album-section h2{font-size:14px;letter-spacing:1px}
 .album-card{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:10px;margin-top:6px}
@@ -532,6 +642,27 @@ button { font: inherit; }
 @media (max-width:520px) {
   .zoom-stage,
   .zoom-actions { width:min(82vw,290px); }
+  .open-controls {
+    width:min(100%,340px);
+    gap:8px;
+  }
+  .open-controls .multiplier {
+    flex-basis:76px;
+  }
+  .open-controls .open-button {
+    height:44px;
+    min-width:0;
+  }
+  .open-controls .open-button span {
+    font-size:14px;
+  }
+  .drops-subtabs,
+  .drops-subpanel {
+    width:min(100%,340px);
+  }
+  .header-daily {
+    min-width:58px;
+  }
 }
 
 @media (hover: none) {
