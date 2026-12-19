@@ -141,7 +141,7 @@ const CAR_ROWS = [
   ["smart","Smart","Fortwo","2018","EU","Citadines","Commune",90,11.9,151,"0.9 Turbo"]
 ];
 
-// Fallback SVG local: il reste élégant tant que la photo exacte est chargée.
+// Fallback SVG local et correspondances Wikimedia vérifiées.
 const fallbackSvg = "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(`
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600">
     <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#303038"/><stop offset="1" stop-color="#121215"/></linearGradient></defs>
