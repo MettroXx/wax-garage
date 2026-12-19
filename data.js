@@ -164,11 +164,17 @@ window.CARS = CAR_ROWS.map(([id, brand, name, year, region, category, rarity, po
   return {
     id, name, brand, model, year:Number(year), region, country, category, rarity, power, zeroToHundred, acceleration:zeroToHundred, topSpeed, engine,
     origin, drivetrain: region === "JDM" ? "Propulsion / intégrale selon version" : "Propulsion ou intégrale selon version",
-    gearbox: "Boîte adaptée à la génération", image: COMMONS_IMAGE_OVERRIDES[id] || fallbackSvg,
+    gearbox: "Boîte adaptée à la génération", image: fallbackSvg,
     shortHistory: `${brand} ${name} représente une étape marquante de sa catégorie. Cette génération a marqué les passionnés par son caractère, son moteur et son héritage en course comme sur route.`,
     fullHistory: `${brand} ${name}, produite autour de ${year}, s'est imposée dans la mémoire automobile grâce à son positionnement, ses performances et son identité. Selon les versions, elle a inspiré la passion des collectionneurs et s'est distinguée sur route ou en compétition. Son héritage reste visible dans les modèles actuels et dans la culture automobile.`,
     history: `${brand} ${name} s'est imposée grâce à son caractère unique et à son importance pour les passionnés. Elle illustre une génération précise de l'automobile, entre innovation technique, culture sportive et héritage durable.`
   };
+});
+
+window.COMMONS_IMAGE_OVERRIDES = COMMONS_IMAGE_OVERRIDES;
+Object.entries(COMMONS_IMAGE_OVERRIDES).forEach(([id, url]) => {
+  const car = window.CARS.find((item) => item.id === id);
+  if (car) car.image = url;
 });
 
 const COMMONS_IMAGE_ALIASES = {
