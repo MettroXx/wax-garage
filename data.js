@@ -164,30 +164,79 @@ window.CARS = CAR_ROWS.map(([id, brand, name, year, region, category, rarity, po
   return {
     id, name, brand, model, year:Number(year), region, country, category, rarity, power, zeroToHundred, acceleration:zeroToHundred, topSpeed, engine,
     origin, drivetrain: region === "JDM" ? "Propulsion / intégrale selon version" : "Propulsion ou intégrale selon version",
-    gearbox: "Boîte adaptée à la génération", image: fallbackSvg,
+    gearbox: "Boîte adaptée à la génération", image: COMMONS_IMAGE_OVERRIDES[id] || fallbackSvg,
     shortHistory: `${brand} ${name} représente une étape marquante de sa catégorie. Cette génération a marqué les passionnés par son caractère, son moteur et son héritage en course comme sur route.`,
     fullHistory: `${brand} ${name}, produite autour de ${year}, s'est imposée dans la mémoire automobile grâce à son positionnement, ses performances et son identité. Selon les versions, elle a inspiré la passion des collectionneurs et s'est distinguée sur route ou en compétition. Son héritage reste visible dans les modèles actuels et dans la culture automobile.`,
     history: `${brand} ${name} s'est imposée grâce à son caractère unique et à son importance pour les passionnés. Elle illustre une génération précise de l'automobile, entre innovation technique, culture sportive et héritage durable.`
   };
 });
 
-// Résout une photo Wikipédia ciblée par marque + modèle exact.
-// Chaque photo trouvée remplace le fallback; une indisponibilité conserve le SVG intégré.
+const COMMONS_IMAGE_ALIASES = {
+  beetle: ["Volkswagen Beetle 1303","Volkswagen Super Beetle 1303","Volkswagen 1303"],
+  panda: ["Fiat Panda 100HP","Fiat Panda 100 HP","Fiat Panda 100"],
+  mitsubishi3000gt: ["Mitsubishi 3000GT VR-4","Mitsubishi GTO VR4","Mitsubishi GTO"]
+};
+window.COMMONS_IMAGE_ALIASES = COMMONS_IMAGE_ALIASES;
+
+const COMMONS_IMAGE_OVERRIDES = {
+  "306": "https://upload.wikimedia.org/wikipedia/commons/8/8a/Peugeot_306_S16.jpg",
+  "205gti": "https://upload.wikimedia.org/wikipedia/commons/b/ba/1990_Peugeot_205_GTi_1.6_Front.jpg",
+  "2cv": "https://upload.wikimedia.org/wikipedia/commons/6/6d/1984_Citro%C3%ABn_2CV6_Transat_%26_1986_Citro%C3%ABn_2CV6_%2813473138974%29.jpg",
+  "megane3": "https://upload.wikimedia.org/wikipedia/commons/7/70/Renault_M%C3%A9gane_III_Phase_I_F%C3%BCnft%C3%BCrer_Dynamique_Perlmuttschwarz.JPG"
+};
+window.COMMONS_IMAGE_OVERRIDES = COMMONS_IMAGE_OVERRIDES;
+
+async function searchCommonsCarImage(car) {
+  const aliasQueries = COMMONS_IMAGE_ALIASES[car.id] || [`${car.brand} ${car.name}`];
+  for (const query of aliasQueries) {
+    const params = new URLSearchParams({
+      action:"query",
+      generator:"search",
+      gsrsearch: `${query} filetype:bitmap`,
+      gsrnamespace:"6",
+      gsrlimit:"8",
+      prop:"imageinfo",
+      iiprop:"url|mime",
+      iiurlwidth:"900",
+      origin:"*",
+      format:"json"
+    });
+    try {
+      const response = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`, {
+        headers:{ "User-Agent":"GarageTCG-ImageVerifier/1.0" }
+      });
+      if (!response.ok) continue;
+      const json = await response.json();
+      const pages = Object.values(json.query?.pages || {});
+      const exact = pages.find((page) => {
+        const title = (page.title || "").toLowerCase();
+        const brand = car.brand.toLowerCase();
+        const model = car.name.toLowerCase().split(/[\s-]+/).find((term) => term.length >= 3);
+        return title.includes(brand) && (!model || title.includes(model));
+      });
+      const candidate = exact || pages.find((page) => {
+        const title = (page.title || "").toLowerCase();
+        return title.includes(car.brand.toLowerCase()) && (title.includes(car.name.toLowerCase()) ||
+          car.name.toLowerCase().split(/[\s-]+/).some((term) => term.length >= 4 && title.includes(term)));
+      });
+      const info = candidate?.imageinfo?.[0];
+      if (info && /^image\/(jpeg|png|webp)$/i.test(info.mime || "") && (info.thumburl || info.url)) {
+        return info.thumburl || info.url;
+      }
+    } catch (error) {
+      console.warn("Recherche Commons impossible.", query, error);
+    }
+  }
+  return null;
+}
+
 async function hydrateExactCarImages() {
   for (let index = 0; index < window.CARS.length; index++) {
     const car = window.CARS[index];
-    const title = encodeURIComponent(`${car.brand} ${car.name}`.replaceAll(" ", "_"));
-    try {
-      const response = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${title}`);
-      if (!response.ok) continue;
-      const data = await response.json();
-      if (data?.originalimage?.source) {
-        car.image = data.originalimage.source;
-      }
-    } catch (error) {
-      // Le SVG local reste actif sur les réseaux ou modèles sans article exact.
-    }
-    if (index % 8 === 7) await new Promise((resolve) => setTimeout(resolve, 120));
+    if (COMMONS_IMAGE_OVERRIDES[car.id]) continue;
+    const image = await searchCommonsCarImage(car);
+    if (image) car.image = image;
+    if (index % 5 === 4) await new Promise((resolve) => setTimeout(resolve, 350));
   }
   if (typeof window.dispatchEvent === "function") {
     window.dispatchEvent(new CustomEvent("cars-images-ready"));

@@ -306,6 +306,61 @@ function showSaveIndicator(message) {
   indicator.hideTimer = setTimeout(() => indicator.classList.remove("visible"), 1600);
 }
 
+window.tryCommonsFallback = async function (imageElement, carId) {
+  if (!imageElement || imageElement.dataset.commonsAttempted === "true") {
+    if (imageElement) {
+      imageElement.classList.add("image-error");
+      if (imageElement.nextElementSibling) imageElement.nextElementSibling.hidden = false;
+    }
+    return;
+  }
+  imageElement.dataset.commonsAttempted = "true";
+  const car = CARS.find((item) => item.id === carId);
+  if (!car) return;
+
+  const queries = window.COMMONS_IMAGE_ALIASES?.[carId]
+    ? window.COMMONS_IMAGE_ALIASES[carId]
+    : [`${car.brand} ${car.name}`];
+
+  for (const query of queries) {
+    try {
+      const params = new URLSearchParams({
+        action:"query",
+        generator:"search",
+        gsrsearch: `${query} filetype:bitmap`,
+        gsrnamespace:"6",
+        gsrlimit:"8",
+        prop:"imageinfo",
+        iiprop:"url|mime",
+        iiurlwidth:"900",
+        origin:"*",
+        format:"json"
+      });
+      const response = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`);
+      if (!response.ok) continue;
+      const json = await response.json();
+      const pages = Object.values(json.query?.pages || {});
+      const candidate = pages.find((page) => {
+        const title = (page.title || "").toLowerCase();
+        return title.includes(car.brand.toLowerCase()) &&
+          car.name.toLowerCase().split(/[\s-]+/).some((term) => term.length >= 3 && title.includes(term));
+      }) || pages.find((page) => {
+        const title = (page.title || "").toLowerCase();
+        return title.includes(car.brand.toLowerCase());
+      });
+      const info = candidate?.imageinfo?.[0];
+      if (info && /^image\/(jpeg|png|webp)$/i.test(info.mime || "") && (info.thumburl || info.url)) {
+        imageElement.src = info.thumburl || info.url;
+        return;
+      }
+    } catch (error) {
+      console.warn("[Image Commons fallback]", car.brand, car.name, error);
+    }
+  }
+  imageElement.classList.add("image-error");
+  if (imageElement.nextElementSibling) imageElement.nextElementSibling.hidden = false;
+};
+
 function formatCountdown(ms) {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
@@ -449,7 +504,7 @@ function openBoosters() {
 function imageMarkup(car) {
   return `<div class="card-image">
     <img src="${car.image}" alt="${car.brand} ${car.model}" loading="lazy"
-      onerror="this.classList.add('image-error');this.nextElementSibling.hidden=false">
+      onerror="window.tryCommonsFallback(this,'${car.id}')">
     <div class="card-image-fallback" hidden>${car.brand.slice(0,1)}</div>
   </div>`;
 }
@@ -617,7 +672,7 @@ function boosterInfoMarkup(selected, unlocked, percent) {
     <h3>PLUS RARES DU DROP</h3>
     <div class="rare-preview">
       ${pool.filter((car) => ["Légendaire","Mythique"].includes(car.rarity)).slice(0,3).map((car) => `
-        <div><img src="${car.image}" alt="" onerror="this.hidden=true"><span>${car.brand}<br><small>${car.model}</small></span></div>`).join("") || `<p>Aucune carte rare ciblée.</p>`}
+        <div><img src="${car.image}" alt="" onerror="window.tryCommonsFallback(this,'${car.id}')"><span>${car.brand}<br><small>${car.model}</small></span></div>`).join("") || `<p>Aucune carte rare ciblée.</p>`}
     </div>
   </div>`;
 }
@@ -756,7 +811,7 @@ function openDetail(carId) {
   if (!car) return;
   document.getElementById("modal-root").innerHTML = `<article class="detail-modal" style="--rarity:${RARITY_COLORS[car.rarity]}">
     <button class="modal-close" type="button" id="close-modal">←</button>
-    <div class="detail-hero"><img src="${car.image}" alt="${car.brand} ${car.model}" onerror="this.style.display='none'"></div>
+    <div class="detail-hero"><img src="${car.image}" alt="${car.brand} ${car.model}" onerror="window.tryCommonsFallback(this,'${car.id}')"></div>
     <div class="detail-content">
       <span class="rarity-badge">${car.rarity}</span>
       <h1>${car.brand} ${car.model}</h1>
